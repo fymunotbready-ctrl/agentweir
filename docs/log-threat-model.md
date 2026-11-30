@@ -58,6 +58,19 @@ blocked) or `best_effort` (may be incomplete).
   a program does without going through the proxy, or through a layer that is not
   implemented yet, is simply absent; absence is not proof of absence.
 
+## Several writers, one chain
+
+The proxy, `mcp-proxy` and `emit` invocations may all append to the same log.
+Each append takes an advisory lock on `LOG.lock`, reads the current tail, checks
+that record's own hash, and writes the next record while still holding the lock,
+so the chain cannot fork or reuse a sequence number. Readers (`verify`, `report`,
+`suggest`, `checkpoint`, and the open in every writer) take a shared lock, so a
+record that is half-written is not reported as tampering.
+
+This is coordination, not protection: a program that ignores the lock can still
+append garbage, and `verify` will report the resulting break. The lock file sits
+next to the log and can be removed when the log is archived; it holds no data.
+
 ## Checkpoints in practice
 
 A checkpoint is a small file next to the log (`LOG.checkpoint`) holding the
@@ -82,7 +95,9 @@ agentweir verify audit.jsonl --key ~/.config/agentweir/log.key
 
 The chain is re-verified independently in Python (`hashlib` + `json.dumps`) in
 `tests/test_log.py`, across rotated files, so a bug in the C++ verifier cannot
-hide a broken log. That test is part of `make test`.
+hide a broken log. `tests/test_phase2.py` does the same for records written by
+several processes at once (the MCP proxy and 20 concurrent emitters). Both are
+part of `make test`.
 
 ## Not claimed
 

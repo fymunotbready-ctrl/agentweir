@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- `agentweir mcp-proxy -- MCP-SERVER`: relays MCP over stdio, records every `tools/call` (tool name, argument hash, redacted preview) and `resources/read`, and enforces `deny_tool` names from the policy. Malformed, oversized and non-UTF-8 messages are logged and handled explicitly, never silently passed on in enforce mode.
+- `agentweir run --watch DIR`: records `proc.exec`/`proc.exit` and, with `--watch`, the files a command creates, edits or deletes (path, size, SHA-256; contents are never stored). Symlinks are recorded but not followed, large files are recorded by size only, and an incomplete capture is marked.
+- `agentweir emit` plus Python (`sdk/python`) and Node (`sdk/node`) SDKs: the agent can add its own events to the same chain. Emitted records are always `layer: emit`, `confidence: best_effort`; the log's identity fields cannot be set from a payload, and `net.*` types cannot be emitted.
+- One chain, several writers: every append takes a lock, verifies the tail and continues the chain, so a proxy, an MCP proxy and concurrent SDK emitters share one verifiable log. Readers take a shared lock so a record mid-write is not mistaken for tampering.
+- `docs/capture.md`: what each capture layer sees, the confidence label it earns, and its blind spots. `examples/fictional-agent/` is an end-to-end demo that writes one chain from three processes and verifies it.
 - Event log v2: one hash chain for every event type, with `v`, `seq`, `id`, `session`, `agent`, `type`, `layer`, `confidence`, `decision`, `rule`, `prev`, `hash`. `seq` is global and continues across rotated files.
 - Secret redaction before anything is written; the same secret always maps to the same `[REDACTED:<hash prefix>]` marker.
 - Log rotation (`--rotate-bytes`, `--keep`) with `verify` walking the rotated files in order.

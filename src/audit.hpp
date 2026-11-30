@@ -13,8 +13,13 @@
 // than a guard rail. See docs/log-threat-model.md.
 #pragma once
 #include <dirent.h>
+#include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <algorithm>
+#include <cerrno>
+#include <cstring>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -50,6 +55,35 @@ struct Event {
 
 inline bool is_net_type(const std::string& t) { return t.rfind("net.", 0) == 0; }
 
+// Exclusive advisory lock over a file, released when this object dies. Every
+// append takes it, so writers in different processes serialise on one chain.
+class FileLock {
+ public:
+  explicit FileLock(const std::string& path, bool shared = false) {
+    fd_ = ::open(path.c_str(), O_CREAT | O_RDWR, 0600);
+    if (fd_ < 0) return;
+    while (::flock(fd_, shared ? LOCK_SH : LOCK_EX) != 0) {
+      if (errno != EINTR) {
+        ::close(fd_);
+        fd_ = -1;
+        return;
+      }
+    }
+  }
+  ~FileLock() {
+    if (fd_ >= 0) {
+      ::flock(fd_, LOCK_UN);
+      ::close(fd_);
+    }
+  }
+  FileLock(const FileLock&) = delete;
+  FileLock& operator=(const FileLock&) = delete;
+  bool ok() const { return fd_ >= 0; }
+
+ private:
+  int fd_ = -1;
+};
+
 class AuditLog {
  public:
   static const std::string& genesis() {
@@ -59,33 +93,52 @@ class AuditLog {
 
   // Rotation is off when rotate_bytes is 0.
   AuditLog(const std::string& path, size_t rotate_bytes = 64u << 20, int keep = 5)
-      : base_(path), rotate_bytes_(rotate_bytes), keep_(keep < 1 ? 1 : keep) {
+      : base_(path), lock_path_(path + ".lock"), rotate_bytes_(rotate_bytes),
+        keep_(keep < 1 ? 1 : keep) {
     // A missing log (no file and no rotated segments) is a fresh start; an
     // existing one must verify before anything is appended to it.
     if (!segments(path).empty()) {
+      // Hold the append lock while reading: another process may be in the
+      // middle of one write, and a half-written last line is not corruption.
+      FileLock fl(lock_path_);
       std::string err;
       uint64_t count = 0;
-      if (!verify(path, err, count, prev_, seq_))
+      uint64_t seq = 0;
+      std::string last;
+      if (!fl.ok())
+        throw std::runtime_error("cannot lock event log " + lock_path_ + ": " +
+                                 std::strerror(errno));
+      if (!verify(path, err, count, last, seq))
         throw std::runtime_error("existing event log failed verification (" + err +
                                  "). Move it aside to start a new log.");
     }
-    out_.open(base_, std::ios::app);
-    if (!out_) throw std::runtime_error("cannot open event log for writing: " + base_);
-    struct stat st;
-    if (::stat(base_.c_str(), &st) == 0) written_ = static_cast<size_t>(st.st_size);
   }
 
-  void record(const Event& e) {
+  // Appends one record. The lock plus a read of the current tail makes
+  // "continue the chain" atomic across processes, so a proxy, an MCP proxy and
+  // several SDK emitters can write to one log without forking the chain or
+  // reusing sequence numbers.
+  // Returns the sequence number the record was written at; out_hash (optional)
+  // receives its chain hash, so a caller can cite exactly what it appended.
+  uint64_t record(const Event& e, std::string* out_hash = nullptr) {
     std::lock_guard<std::mutex> lock(mu_);
-    ++seq_;
-    const std::string body = encode(e, seq_, prev_);
+    FileLock fl(lock_path_);
+    if (!fl.ok())
+      throw std::runtime_error("cannot lock event log " + lock_path_ + ": " + std::strerror(errno));
+    uint64_t seq = 0;
+    std::string prev, err;
+    if (!read_tail(base_, seq, prev, err)) throw std::runtime_error(err);
+    const std::string body = encode(e, seq + 1, prev);
     const std::string h = Sha256::of(body);
     std::string line = body.substr(0, body.size() - 1) + ",\"hash\":\"" + h + "\"}\n";
-    if (rotate_bytes_ > 0 && written_ > 0 && written_ + line.size() > rotate_bytes_) rotate();
-    out_ << line;
-    out_.flush();
-    written_ += line.size();
-    prev_ = h;
+    struct stat st;
+    const bool exists = ::stat(base_.c_str(), &st) == 0;
+    if (rotate_bytes_ > 0 && exists && st.st_size > 0 &&
+        static_cast<size_t>(st.st_size) + line.size() > rotate_bytes_)
+      rotate();
+    append_line(line);
+    if (out_hash) *out_hash = h;
+    return seq + 1;
   }
 
   // ---- inspection -------------------------------------------------------
@@ -141,6 +194,18 @@ class AuditLog {
     for (const std::string& path : segs)
       if (!verify_segment(path, last_hash, last_seq, count, err, first)) return false;
     return true;
+  }
+
+  // verify() under a shared lock: for readers running next to a live writer,
+  // so a record that is still being appended cannot be mistaken for damage.
+  static bool verify_locked(const std::string& base, std::string& err, uint64_t& count,
+                            std::string& last_hash, uint64_t& last_seq) {
+    FileLock fl(base + ".lock", true);
+    if (!fl.ok()) {
+      err = "cannot lock " + base + ".lock: " + std::strerror(errno);
+      return false;
+    }
+    return verify(base, err, count, last_hash, last_seq);
   }
 
   // Hash of the record with sequence number `seq`, if the chain reaches it.
@@ -266,8 +331,94 @@ class AuditLog {
     return redact_secrets(json);
   }
 
+  // Reads the last record of the chain (the active file, or the newest rotated
+  // file when the active one is missing or empty) to learn seq and prev hash.
+  // Its own hash is checked, so a corrupted tail stops the append instead of
+  // silently chaining onto garbage; the rest of the chain is checked by verify.
+  static bool read_tail(const std::string& base, uint64_t& seq, std::string& hash,
+                        std::string& err) {
+    seq = 0;
+    hash = genesis();
+    std::string path = base;
+    struct stat st;
+    if (::stat(path.c_str(), &st) != 0) {
+      const std::vector<std::string> segs = segments(base);
+      if (segs.empty()) return true;  // new log
+      path = segs.back();
+      if (::stat(path.c_str(), &st) != 0) return true;
+    }
+    if (st.st_size <= 0) return true;
+    const int fd = ::open(path.c_str(), O_RDONLY);
+    if (fd < 0) {
+      err = "cannot read event log tail " + path + ": " + std::strerror(errno);
+      return false;
+    }
+    off_t pos = ::lseek(fd, 0, SEEK_END);
+    std::string tail;
+    bool found = false;
+    while (pos > 0 && tail.size() < (4u << 20)) {
+      const off_t chunk = std::min<off_t>(pos, 65536);
+      pos -= chunk;
+      std::string b(static_cast<size_t>(chunk), '\0');
+      const ssize_t got = ::pread(fd, &b[0], b.size(), pos);
+      if (got <= 0) break;
+      b.resize(static_cast<size_t>(got));
+      tail.insert(0, b);
+      const size_t last = tail.find_last_not_of('\n');
+      if (last == std::string::npos) continue;
+      const size_t nl = tail.rfind('\n', last);
+      if (nl != std::string::npos) {
+        tail = tail.substr(nl + 1, last - nl);
+        found = true;
+        break;
+      }
+      if (pos == 0) {
+        tail = tail.substr(0, last + 1);
+        found = true;
+        break;
+      }
+    }
+    ::close(fd);
+    if (!found || tail.empty()) {
+      err = "the last record in " + path + " is unreadable; run 'agentweir verify'";
+      return false;
+    }
+    const std::string h = record_hash(tail);
+    const size_t hp = tail.rfind(",\"hash\":\"");
+    if (h.empty() || hp == std::string::npos || Sha256::of(tail.substr(0, hp) + "}") != h) {
+      err = "the last record in " + path + " is malformed or was edited; run 'agentweir verify'";
+      return false;
+    }
+    const uint64_t s = record_seq(tail);
+    if (s == 0) {
+      err = "the last record in " + path + " has no sequence number; run 'agentweir verify'";
+      return false;
+    }
+    seq = s;
+    hash = h;
+    return true;
+  }
+
+  void append_line(const std::string& line) {
+    const int fd = ::open(base_.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0)
+      throw std::runtime_error("cannot open event log for writing: " + base_ + ": " +
+                               std::strerror(errno));
+    size_t off = 0;
+    while (off < line.size()) {
+      const ssize_t w = ::write(fd, line.data() + off, line.size() - off);
+      if (w < 0) {
+        if (errno == EINTR) continue;
+        const std::string why = std::strerror(errno);
+        ::close(fd);
+        throw std::runtime_error("cannot write event log " + base_ + ": " + why);
+      }
+      off += static_cast<size_t>(w);
+    }
+    ::close(fd);
+  }
+
   void rotate() {
-    out_.close();
     const std::string oldest = base_ + "." + std::to_string(keep_);
     std::remove(oldest.c_str());
     for (int i = keep_ - 1; i >= 1; --i) {
@@ -276,17 +427,12 @@ class AuditLog {
       if (::access(from.c_str(), F_OK) == 0) std::rename(from.c_str(), to.c_str());
     }
     std::rename(base_.c_str(), (base_ + ".1").c_str());
-    out_.open(base_, std::ios::app);
-    written_ = 0;
     ++rotated_;
   }
 
   std::mutex mu_;
   std::string base_;
-  std::ofstream out_;
-  std::string prev_ = genesis();
-  uint64_t seq_ = 0;
-  size_t written_ = 0;
+  std::string lock_path_;
   size_t rotate_bytes_ = 0;
   int keep_ = 5;
   size_t rotated_ = 0;
@@ -323,7 +469,7 @@ inline std::string read_key_file(const std::string& path, std::string& err) {
 inline bool write_checkpoint(const std::string& log, const std::string& key, std::string& err) {
   uint64_t count = 0, seq = 0;
   std::string last;
-  if (!AuditLog::verify(log, err, count, last, seq)) return false;
+  if (!AuditLog::verify_locked(log, err, count, last, seq)) return false;
   if (count == 0) {
     err = "the event log is empty; there is nothing to checkpoint";
     return false;
@@ -393,7 +539,7 @@ inline bool check_checkpoint(const std::string& log, const std::string& key, std
   std::string err2;
   uint64_t count = 0, last_seq = 0;
   std::string log_last;
-  if (!AuditLog::verify(log, err2, count, log_last, last_seq)) {
+  if (!AuditLog::verify_locked(log, err2, count, log_last, last_seq)) {
     err = err2;
     return false;
   }

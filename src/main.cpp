@@ -1,7 +1,9 @@
 // agentweir - egress firewall + audit log for AI agents (Layer 1 + 3 prototype).
 //
-//   agentweir run    --policy FILE [--log FILE] -- COMMAND [ARGS...]
+//   agentweir run    --policy FILE [--log FILE] [--watch DIR] -- COMMAND [ARGS...]
 //   agentweir proxy  --policy FILE [--log FILE] [--listen HOST:PORT]
+//   agentweir mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER [ARGS...]
+//   agentweir emit   --log FILE  (JSON event on stdin)
 //   agentweir check  --policy FILE HOST:PORT [METHOD]
 //   agentweir verify LOGFILE [--key FILE]
 //   agentweir checkpoint LOGFILE [--key FILE]
@@ -12,19 +14,27 @@
 // sockets, is NOT restricted. Treat it as a guard rail and an audit trail for
 // cooperative software, not as a sandbox. A kernel-enforced mode is planned.
 #include <arpa/inet.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
+#include <unistd.h>
 #include <atomic>
+#include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <set>
 #include <thread>
 #include <utility>
 #include <vector>
 #include "audit.hpp"
+#include "emit.hpp"
+#include "fs.hpp"
+#include "json.hpp"
+#include "mcp.hpp"
 #include "net.hpp"
 #include "policy.hpp"
 #include "sha256.hpp"
@@ -62,6 +72,17 @@ static std::string new_session_id() {
   std::snprintf(b, sizeof b, "sess_%08x%04x", static_cast<unsigned>(time(nullptr)),
                 static_cast<unsigned>(getpid() & 0xffff));
   return b;
+}
+
+// A JSON string value for an event's `data` object. Values pass through the
+// secret filter and are escaped here, so nothing the observed program controls
+// can add structure to a record.
+static std::string q(const std::string& s, size_t max = 400) {
+  return "\"" + json_escape(redact_secrets(s), max) + "\"";
+}
+
+static void record_capture_error(const char* what, const std::exception& e) {
+  std::fprintf(stderr, "agentweir: could not record %s: %s\n", what, e.what());
 }
 
 static const int kMaxConnections = 256;
@@ -326,7 +347,7 @@ static void accept_loop(Server& S, int lfd, std::atomic<bool>& stop) {
 
 struct Opts {
   std::string policy, log = "agentweir-audit.jsonl", listen = "127.0.0.1:8899";
-  std::string session, agent = "unknown";
+  std::string session, agent = "unknown", watch;
   size_t rotate_bytes = 64u << 20;
   int keep = 5;
   std::vector<std::string> rest;
@@ -340,7 +361,7 @@ static bool parse_opts(int argc, char** argv, int start, bool cmd_mode, Opts& o,
       return true;
     }
     if (a == "--policy" || a == "--log" || a == "--listen" || a == "--session" ||
-        a == "--agent" || a == "--rotate-bytes" || a == "--keep") {
+        a == "--agent" || a == "--rotate-bytes" || a == "--keep" || a == "--watch") {
       if (i + 1 >= argc) {
         err = "missing value for " + a;
         return false;
@@ -351,6 +372,7 @@ static bool parse_opts(int argc, char** argv, int start, bool cmd_mode, Opts& o,
       else if (a == "--listen") o.listen = v;
       else if (a == "--session") o.session = v;
       else if (a == "--agent") o.agent = v;
+      else if (a == "--watch") o.watch = v;
       else if (a == "--rotate-bytes") {
         char* end = nullptr;
         const unsigned long long n = std::strtoull(v.c_str(), &end, 10);
@@ -383,8 +405,10 @@ static bool parse_opts(int argc, char** argv, int start, bool cmd_mode, Opts& o,
 
 static int usage() {
   std::cerr << "agentweir - egress firewall and audit log for AI agents\n\n"
-               "  agentweir run    --policy FILE [--log FILE] -- COMMAND [ARGS...]\n"
+               "  agentweir run    --policy FILE [--log FILE] [--watch DIR] -- COMMAND [ARGS...]\n"
                "  agentweir proxy  --policy FILE [--log FILE] [--listen 127.0.0.1:8899]\n"
+               "  agentweir mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER [ARGS...]\n"
+               "  agentweir emit   --log FILE              (JSON event on stdin)\n"
                "  agentweir check  --policy FILE HOST:PORT [METHOD]\n"
                "  agentweir verify LOGFILE [--key FILE]   chain, rotation and checkpoint\n"
                "  agentweir checkpoint LOGFILE [--key FILE]  sign the chain as it is now\n"
@@ -394,7 +418,9 @@ static int usage() {
                "  agentweir selftest\n"
                "  agentweir version\n"
                "\n"
-               "Logging options (run/proxy): --session ID --agent NAME --rotate-bytes N --keep N\n";
+               "Logging options (run/proxy/mcp-proxy/emit):\n"
+               "  --session ID --agent NAME --rotate-bytes N --keep N\n"
+               "Capture: run --watch DIR records file creates, edits and deletions there.\n";
   return 2;
 }
 
@@ -444,7 +470,7 @@ static int cmd_verify(const std::string& path, const std::string& key_path) {
   }
   std::string err, last;
   uint64_t count = 0, seq = 0;
-  if (!AuditLog::verify(path, err, count, last, seq)) {
+  if (!AuditLog::verify_locked(path, err, count, last, seq)) {
     std::cout << "FAILED: " << err << "\n";
     return 1;
   }
@@ -526,7 +552,7 @@ static long field_num(const std::string& line, const std::string& key) {
 static bool load_verified(const std::string& path, std::vector<std::string>& lines) {
   std::string err, last;
   uint64_t count = 0, seq = 0;
-  if (!AuditLog::verify(path, err, count, last, seq)) {
+  if (!AuditLog::verify_locked(path, err, count, last, seq)) {
     std::cerr << "error: log failed verification: " << err << "\n";
     return false;
   }
@@ -610,6 +636,167 @@ static int cmd_check(const Opts& o) {
   return 0;
 }
 
+// ---- command and file capture (run --watch) ------------------------------
+//
+// These records are what agentweir SAW happen, not what a program claimed. The
+// confidence label says so: observed. They are still only as good as the
+// vantage point - a program that writes outside the watched directory, or
+// between the two snapshots, is not captured.
+
+static void record_proc_exec(AuditLog& log, const Opts& o, const std::string& session,
+                             const std::string& agent) {
+  Event e;
+  e.type = "proc.exec";
+  e.layer = "proc";
+  e.confidence = "observed";
+  e.decision = "observed";
+  e.session = session;
+  e.agent = agent;
+  e.reason = "command started through agentweir";
+  std::vector<std::string> argv;
+  for (size_t i = 0; i < o.rest.size() && i < 32; ++i) argv.push_back(q(o.rest[i], 200));
+  e.data = "{\"argv\":[" + join(argv, ",") + "],\"argc\":" + std::to_string(o.rest.size()) + "}";
+  try {
+    log.record(e);
+  } catch (const std::exception& ex) {
+    record_capture_error("proc.exec", ex);
+  }
+}
+
+static void record_proc_exit(AuditLog& log, const std::string& session, const std::string& agent,
+                             int code, bool signalled, long ms) {
+  Event e;
+  e.type = "proc.exit";
+  e.layer = "proc";
+  e.confidence = "observed";
+  e.decision = code == 0 ? "exit_zero" : "exit_nonzero";
+  e.session = session;
+  e.agent = agent;
+  e.reason = signalled ? "command was killed by a signal" : "command exited";
+  e.data = "{\"code\":" + std::to_string(code) + ",\"signalled\":" +
+           (signalled ? "true" : "false") + ",\"duration_ms\":" + std::to_string(ms) + "}";
+  try {
+    log.record(e);
+  } catch (const std::exception& ex) {
+    record_capture_error("proc.exit", ex);
+  }
+}
+
+static std::string entry_data(const FileChange& c, const FileEntry& f) {
+  return "{\"path\":" + q(c.path, 300) + ",\"change\":\"" + c.kind + "\",\"size\":" +
+         std::to_string(f.size) + ",\"sha256\":" +
+         (f.sha256.empty() ? std::string("null") : "\"" + f.sha256 + "\"") +
+         ",\"link\":" + (f.link ? "true" : "false") +
+         ",\"large\":" + (f.large ? "true" : "false") +
+         ",\"unreadable\":" + (f.unreadable ? "true" : "false") + "}";
+}
+
+static void record_file_changes(AuditLog& log, const Snapshot& before, const Snapshot& after,
+                                const std::string& session, const std::string& agent) {
+  for (const FileChange& c : diff_snapshots(before, after)) {
+    const auto in_after = after.files.find(c.path);
+    const auto in_before = before.files.find(c.path);
+    if (in_after == after.files.end() && in_before == before.files.end()) continue;
+    const FileEntry& f = in_after != after.files.end() ? in_after->second : in_before->second;
+    Event e;
+    e.type = c.kind == "deleted" ? "file.delete" : "file.write";
+    e.layer = "file";
+    e.confidence = "observed";
+    e.decision = "observed";
+    e.session = session;
+    e.agent = agent;
+    e.reason = "file " + c.kind + " in the watched directory";
+    e.data = entry_data(c, f);
+    try {
+      log.record(e);
+    } catch (const std::exception& ex) {
+      record_capture_error("file change", ex);
+    }
+  }
+  if (before.truncated || after.truncated) {
+    Event e;
+    e.type = "note";
+    e.layer = "file";
+    e.confidence = "observed";
+    e.decision = "error";
+    e.session = session;
+    e.agent = agent;
+    e.reason = "file capture hit its 20000-entry limit; the diff is incomplete";
+    try {
+      log.record(e);
+    } catch (const std::exception& ex) {
+      record_capture_error("capture-truncated note", ex);
+    }
+  }
+}
+
+static int cmd_emit(const Opts& o) {
+  if (!o.rest.empty()) {
+    std::cerr << "error: emit reads the event from stdin, not from arguments\n";
+    return 2;
+  }
+  std::string in((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
+  EmitInput p;
+  std::string err;
+  if (!parse_emit(in, p, err)) {
+    std::cerr << "error: " << err << "\n";
+    return 2;
+  }
+  Event e;
+  e.type = p.type;
+  e.layer = "emit";
+  e.confidence = "best_effort";  // the program's own claim, never a verified fact
+  e.decision = p.decision;
+  e.rule = p.rule;
+  e.reason = p.reason;
+  e.data = p.data;
+  e.session = o.session.empty() ? "external" : o.session;
+  e.agent = o.agent;
+  std::string hash;
+  try {
+    AuditLog log(o.log, o.rotate_bytes, o.keep);
+    const uint64_t seq = log.record(e, &hash);
+    std::cout << "{\"seq\":" << seq << ",\"hash\":\"" << hash << "\"}\n";
+  } catch (const std::exception& ex) {
+    std::cerr << "error: " << ex.what() << "\n";
+    return 2;
+  }
+  return 0;
+}
+
+static int cmd_mcp_proxy(const Opts& o) {
+  if (o.rest.empty()) {
+    std::cerr << "error: put the MCP server command after --, e.g. "
+                 "agentweir mcp-proxy --log mcp.jsonl -- python3 server.py\n";
+    return 2;
+  }
+  Policy pol;
+  McpConfig cfg;
+  if (!o.policy.empty()) {
+    try {
+      pol = Policy::load(o.policy);
+    } catch (const std::exception& e) {
+      std::cerr << "error: " << e.what() << "\n";
+      return 2;
+    }
+    cfg.policy = &pol;
+    cfg.enforce = pol.enforce;
+  }
+  std::unique_ptr<AuditLog> log;
+  try {
+    log.reset(new AuditLog(o.log, o.rotate_bytes, o.keep));
+  } catch (const std::exception& e) {
+    std::cerr << "error: " << e.what() << "\n";
+    return 2;
+  }
+  AuditLog* lp = log.get();
+  cfg.record = [lp](const Event& e) { lp->record(e); };
+  cfg.session = o.session.empty() ? new_session_id() : o.session;
+  cfg.agent = o.agent;
+  signal(SIGPIPE, SIG_IGN);
+  return mcp_proxy(o.rest, cfg);
+}
+
 static int cmd_serve(const Opts& o, bool run_mode) {
   if (o.policy.empty()) {
     std::cerr << "error: --policy is required\n";
@@ -675,6 +862,32 @@ static int cmd_serve(const Opts& o, bool run_mode) {
     setenv("no_proxy", "", 1);
     std::cerr << "agentweir: proxy " << proxy << "\n"
               << "agentweir: NOTE programs that ignore proxy settings are not restricted by this mode.\n";
+    // Hand the log location and identifiers to the command, so an SDK inside it
+    // appends to the same chain under the same session without configuration.
+    setenv("AGENTWEIR_LOG", o.log.c_str(), 1);
+    setenv("AGENTWEIR_SESSION", S.session.c_str(), 1);
+    setenv("AGENTWEIR_AGENT", S.agent.c_str(), 1);
+#ifdef __linux__
+    // The SDKs find the binary with AGENTWEIR_BIN; point them at the copy that
+    // set this up, even when it is not on PATH.
+    char self[4096];
+    const ssize_t selflen = ::readlink("/proc/self/exe", self, sizeof self - 1);
+    if (selflen > 0) {
+      self[selflen] = '\0';
+      setenv("AGENTWEIR_BIN", self, 1);
+    }
+#endif
+    Snapshot before;
+    if (!o.watch.empty()) {
+      struct stat wst;
+      if (::stat(o.watch.c_str(), &wst) != 0 || !S_ISDIR(wst.st_mode)) {
+        std::cerr << "error: --watch needs an existing directory: " << o.watch << "\n";
+        return 2;
+      }
+      before = snapshot_dir(o.watch);
+    }
+    record_proc_exec(*S.log, o, S.session, S.agent);
+    const auto t0 = std::chrono::steady_clock::now();
     std::vector<char*> args;
     for (const auto& s : o.rest) args.push_back(const_cast<char*>(s.c_str()));
     args.push_back(nullptr);
@@ -697,6 +910,12 @@ static int cmd_serve(const Opts& o, bool run_mode) {
       }
       g_child = 0;
       exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+      const long ms = static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                            std::chrono::steady_clock::now() - t0)
+                                            .count());
+      record_proc_exit(*S.log, S.session, S.agent, exit_code, WIFSIGNALED(st) != 0, ms);
+      if (!o.watch.empty())
+        record_file_changes(*S.log, before, snapshot_dir(o.watch), S.session, S.agent);
     }
     stop = true;
     srv.join();
@@ -736,6 +955,8 @@ int main(int argc, char** argv) {
       return 2;
     }
     if (cmd == "check") return cmd_check(o);
+    if (cmd == "emit") return cmd_emit(o);
+    if (cmd == "mcp-proxy") return cmd_mcp_proxy(o);
     if (cmd == "proxy") return cmd_serve(o, false);
     if (cmd == "run") return cmd_serve(o, true);
   } catch (const std::exception& e) {

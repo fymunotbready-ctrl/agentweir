@@ -99,7 +99,9 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 
 | Command | What it does |
 |---|---|
-| `run --policy FILE [--log FILE] -- CMD...` | Runs CMD with its web traffic going through agentweir |
+| `run --policy FILE [--log FILE] [--watch DIR] -- CMD...` | Runs CMD with its web traffic going through agentweir; `--watch` also records file changes in DIR |
+| `mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER...` | Relays MCP over stdio, records tool calls, enforces `deny_tool` |
+| `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block |
 | `suggest LOGFILE` | Drafts a policy from what was observed |
 | `check --policy FILE HOST:PORT` | Explains whether a destination would be allowed (no network used) |
@@ -143,15 +145,62 @@ What the log can and cannot detect is spelled out in
 [`docs/log-threat-model.md`](docs/log-threat-model.md), and every statement there
 has a test.
 
+## Capture: tools, commands, files, and what the agent says
+
+```
+agentweir run --policy p.conf --log audit.jsonl --watch ./work -- python3 agent.py
+agentweir mcp-proxy --policy p.conf --log audit.jsonl -- python3 server.py
+echo '{"type":"note","reason":"done"}' | agentweir emit --log audit.jsonl
+```
+
+| Layer | Records | Confidence |
+|---|---|---|
+| network (proxy) | `net.connect`, `net.close`: host, port, method, bytes | `enforced` |
+| MCP (`mcp-proxy`) | `tool.call` (tool, argument hash, redacted preview), `resource.read`, `mcp.start`/`mcp.exit` | `enforced` where a `deny_tool` rule applies, otherwise `observed` |
+| command/file (`run --watch`) | `proc.exec`, `proc.exit`, `file.write`, `file.delete` (path, size, SHA-256) | `observed` |
+| agent-reported (`emit`, SDKs) | the events the agent chooses to report | `best_effort` |
+
+All four can write to the same log at the same time: every append takes a lock
+and continues the one chain, so `verify` covers the whole run. What each layer
+misses is written down in [`docs/capture.md`](docs/capture.md) — briefly: MCP
+calls that do not go through the proxy, file writes outside the watched
+directory or between the two snapshots, file contents (never stored), and an
+agent's own reports (never trusted).
+
+The Python and Node SDKs are thin wrappers around `emit`:
+```python
+from agentweir import Audit          # sdk/python/agentweir.py
+Audit().emit("tool.call", decision="allow", reason="looked up the docs",
+             data={"tool": "search", "hits": 3})
+```
+```js
+const { Audit } = require('./sdk/node/agentweir');
+new Audit().emit('tool.call', { decision: 'allow', data: { tool: 'search' } });
+```
+Inside `agentweir run`, the log, session, agent name and binary path are passed
+to the command in `AGENTWEIR_LOG`, `AGENTWEIR_SESSION`, `AGENTWEIR_AGENT` and
+`AGENTWEIR_BIN`, so no configuration is needed.
+
+### See all of it at once
+```
+./examples/fictional-agent/run_demo.sh ./agentweir
+```
+A fictional agent reads a note, makes two MCP tool calls through the proxy (one
+allowed, one blocked by `deny_tool = shell_exec`), fetches a local page through
+the network proxy, writes a report, and reports its own steps through the SDK.
+Three processes write one chain; the script ends by running `verify` over it.
+
 ## What it does NOT do (read this)
 - **It is not a sandbox.** It works by setting proxy environment variables. A program that ignores them, or uses raw sockets, bypasses it. Some tools (for example Node's built-in fetch) ignore proxy variables by default. A kernel-enforced mode is the next milestone.
 - HTTPS content is not inspected: it sees the host and port, not URLs, verbs or bodies.
 - IPv6 literals, user-info URLs and non-HTTP protocols are rejected, not supported.
 - The audit log detects edits, deletions, reordering and removed rotated files, but someone with full write access can rebuild the whole chain or cut off the end unless you hold a signed checkpoint somewhere they cannot write. See `docs/log-threat-model.md`.
+- `deny_tool` is name filtering: a capability exposed under a second tool name is not covered.
+- The emit API writes what the agent claims, labelled `best_effort`. It is not evidence.
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-97 checks under AddressSanitizer and UBSan: 60 end-to-end proxy checks (blocking, bypass attempts, malformed input, tampering, restart, monitor mode, run mode) and 37 event-log checks (rotation, sequence continuity across files, edit/delete/reorder/truncate, checkpoints with and without a key, redaction, hostile input). The log chain is re-verified independently in Python, not only by our own verifier. Plus a 300-connection stress test under AddressSanitizer and ThreadSanitizer, on Linux x86_64. Run them yourself with `make test` and `make stress` (needs `python3`). CI builds and runs the suite on Linux and macOS on every push; see the badge above. Windows (WSL) and Intel Macs have not been tested.
+183 checks under AddressSanitizer and UBSan: 60 end-to-end proxy checks (blocking, bypass attempts, malformed input, tampering, restart, monitor mode, run mode), 37 event-log checks (rotation, sequence continuity across files, edit/delete/reorder/truncate, checkpoints with and without a key, redaction, hostile input) and 86 Phase 2 checks (MCP relay and `deny_tool`, malformed and oversized MCP messages, invalid UTF-8, secrets in tool arguments, command and file capture, symlinks and hostile filenames, emit validation, 20 concurrent emitters on one chain, both SDKs, and the end-to-end demo). The log chain is re-verified independently in Python, not only by our own verifier. Plus a 300-connection stress test under AddressSanitizer and ThreadSanitizer, on Linux x86_64. Run them yourself with `make test` and `make stress` (needs `python3`). CI builds and runs the suite on Linux and macOS on every push; see the badge above. Windows (WSL) and Intel Macs have not been tested.
 
 ## Also included
 `tools/agent_scan.py` is a read-only scanner that flags risky settings in AI agent and MCP config files (hardcoded secrets, whole-disk access, unpinned packages). It is a single standard-library Python file: `python3 tools/agent_scan.py`.

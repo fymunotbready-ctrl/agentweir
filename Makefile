@@ -34,6 +34,7 @@ tsan: src/main.cpp src/*.hpp
 test: asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_agentweir.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_log.py ./agentweir-asan
+	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_phase2.py ./agentweir-asan
 
 # 300 concurrent connections through the proxy, under both detectors.
 stress: asan tsan

@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <ctime>
 #include <string>
+#include <vector>
 
 namespace aw {
 
@@ -52,6 +53,15 @@ inline std::string json_escape(const std::string& in, size_t max_len = 300) {
     }
   }
   if (in.size() > max_len) out += "...";
+  return out;
+}
+
+inline std::string join(const std::vector<std::string>& parts, const char* sep) {
+  std::string out;
+  for (size_t i = 0; i < parts.size(); ++i) {
+    if (i) out += sep;
+    out += parts[i];
+  }
   return out;
 }
 
