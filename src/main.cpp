@@ -1,6 +1,6 @@
 // agentweir - egress firewall + audit log for AI agents (Layer 1 + 3 prototype).
 //
-//   agentweir run    --policy FILE [--log FILE] [--watch DIR] -- COMMAND [ARGS...]
+//   agentweir run    --policy FILE [--log FILE] [--watch DIR] [--confine] -- COMMAND [ARGS...]
 //   agentweir proxy  --policy FILE [--log FILE] [--listen HOST:PORT]
 //   agentweir mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER [ARGS...]
 //   agentweir emit   --log FILE  (JSON event on stdin)
@@ -9,10 +9,12 @@
 //   agentweir checkpoint LOGFILE [--key FILE]
 //   agentweir selftest
 //
-// HONEST LIMITATION: this works by pointing the agent at a local proxy through
-// environment variables. A program that ignores proxy settings, or opens raw
-// sockets, is NOT restricted. Treat it as a guard rail and an audit trail for
-// cooperative software, not as a sandbox. A kernel-enforced mode is planned.
+// HONEST LIMITATION: by default this works by pointing the agent at a local
+// proxy through environment variables. A program that ignores proxy settings,
+// or opens raw sockets, is NOT restricted. `run --confine` (Linux) changes
+// that for the network only: the command runs in its own network namespace,
+// where the kernel gives it no route except a loopback relay to this proxy. It
+// is still not a filesystem or process sandbox; see README.md.
 #include <arpa/inet.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -31,6 +33,7 @@
 #include <utility>
 #include <vector>
 #include "audit.hpp"
+#include "confine.hpp"
 #include "emit.hpp"
 #include "fs.hpp"
 #include "json.hpp"
@@ -350,6 +353,7 @@ struct Opts {
   std::string session, agent = "unknown", watch;
   size_t rotate_bytes = 64u << 20;
   int keep = 5;
+  bool confine = false;  // run only: kernel-enforced network namespace
   std::vector<std::string> rest;
 };
 
@@ -359,6 +363,10 @@ static bool parse_opts(int argc, char** argv, int start, bool cmd_mode, Opts& o,
     if (a == "--") {
       for (++i; i < argc; ++i) o.rest.push_back(argv[i]);
       return true;
+    }
+    if (a == "--confine") {
+      o.confine = true;
+      continue;
     }
     if (a == "--policy" || a == "--log" || a == "--listen" || a == "--session" ||
         a == "--agent" || a == "--rotate-bytes" || a == "--keep" || a == "--watch") {
@@ -405,7 +413,7 @@ static bool parse_opts(int argc, char** argv, int start, bool cmd_mode, Opts& o,
 
 static int usage() {
   std::cerr << "agentweir - egress firewall and audit log for AI agents\n\n"
-               "  agentweir run    --policy FILE [--log FILE] [--watch DIR] -- COMMAND [ARGS...]\n"
+               "  agentweir run    --policy FILE [--log FILE] [--watch DIR] [--confine] -- CMD...\n"
                "  agentweir proxy  --policy FILE [--log FILE] [--listen 127.0.0.1:8899]\n"
                "  agentweir mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER [ARGS...]\n"
                "  agentweir emit   --log FILE              (JSON event on stdin)\n"
@@ -420,7 +428,9 @@ static int usage() {
                "\n"
                "Logging options (run/proxy/mcp-proxy/emit):\n"
                "  --session ID --agent NAME --rotate-bytes N --keep N\n"
-               "Capture: run --watch DIR records file creates, edits and deletions there.\n";
+               "Capture: run --watch DIR records file creates, edits and deletions there.\n"
+               "Kernel confinement: run --confine (Linux) puts the command in its own network\n"
+               "namespace where the only route is a loopback relay to the proxy.\n";
   return 2;
 }
 
@@ -797,6 +807,315 @@ static int cmd_mcp_proxy(const Opts& o) {
   return mcp_proxy(o.rest, cfg);
 }
 
+// ---- kernel-enforced network confinement (`run --confine`, Linux) ---------
+//
+// The command runs in a new user+network namespace whose only interface is
+// loopback. A relay there accepts the command's proxy connections and hands
+// each one to the proxy in this namespace over SCM_RIGHTS, so policy and logging
+// are unchanged. Everything else the command tries to reach fails in the kernel
+// with ENETUNREACH. That is the whole claim: network reachability, not a
+// filesystem or process sandbox, and not protection from a command that kills
+// its own relay (it loses the network that way, but cannot regain it).
+
+static bool write_plain(int fd, const std::string& s) {
+  size_t off = 0;
+  while (off < s.size()) {
+    const ssize_t n = ::write(fd, s.data() + off, s.size() - off);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      return false;
+    }
+    off += static_cast<size_t>(n);
+  }
+  return true;
+}
+
+// Runs inside the new namespace. Single-threaded on purpose: it forks, relays
+// descriptors and waits, and nothing here may exec (the command is its child).
+static void sandbox_init(int ctl, const std::vector<std::string>& args) {
+  std::string err;
+  if (!confine_build_supported()) {
+    write_plain(ctl, "ERR kernel network confinement is Linux-only\n");
+    write_plain(2, "agentweir: error: kernel network confinement is Linux-only\n");
+    _exit(3);
+  }
+  if (!enter_network_namespace(err)) {
+    write_plain(ctl, "ERR " + err + "\n");
+    write_plain(2, "agentweir: error: " + err + "\n");
+    _exit(3);
+  }
+  if (!bring_up_loopback(err)) {
+    write_plain(ctl, "ERR " + err + "\n");
+    write_plain(2, "agentweir: error: " + err + "\n");
+    _exit(3);
+  }
+  int bound = 0;
+  std::string lerr;
+  Fd lfd = make_listener("127.0.0.1", 0, bound, lerr);
+  if (!lfd.ok()) {
+    write_plain(ctl, "ERR cannot listen on the namespace's loopback: " + lerr + "\n");
+    write_plain(2, "agentweir: error: cannot listen on the namespace's loopback: " + lerr + "\n");
+    _exit(3);
+  }
+  const std::string proxy = "http://127.0.0.1:" + std::to_string(bound);
+  for (const char* k : {"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"})
+    setenv(k, proxy.c_str(), 1);
+  setenv("NO_PROXY", "", 1);
+  setenv("no_proxy", "", 1);
+  // The command must not inherit the relay listener or this control socket.
+  fcntl(ctl, F_SETFD, FD_CLOEXEC);
+  fcntl(lfd.get(), F_SETFD, FD_CLOEXEC);
+  if (!write_plain(ctl, "PORT " + std::to_string(bound) + "\n")) _exit(3);
+  // Wait for GO, so the parent has logged the confinement before the command
+  // exists (records stay in a predictable order and a failed start runs nothing).
+  char go[4] = {0};
+  size_t got = 0;
+  while (got < 3) {
+    const ssize_t n = ::read(ctl, go + got, 3 - got);
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) _exit(3);
+    got += static_cast<size_t>(n);
+  }
+  std::vector<char*> argv;
+  for (const auto& s : args) argv.push_back(const_cast<char*>(s.c_str()));
+  argv.push_back(nullptr);
+  signal(SIGPIPE, SIG_DFL);
+  const pid_t cmd = ::fork();
+  if (cmd == 0) {
+    execvp(argv[0], argv.data());
+    write_plain(2, "agentweir: cannot run command\n");
+    _exit(127);
+  }
+  if (cmd < 0) {
+    write_plain(2, "agentweir: fork failed inside the sandbox\n");
+    _exit(3);
+  }
+  g_child = cmd;
+  for (;;) {
+    pollfd p[2] = {{lfd.get(), POLLIN, 0}, {ctl, POLLIN, 0}};
+    const int pr = poll(p, 2, 200);
+    if (pr < 0 && errno != EINTR) break;
+    if (pr > 0 && (p[1].revents & (POLLIN | POLLHUP | POLLERR))) {
+      // The proxy side closed: there is no network left to relay to.
+      char b;
+      const ssize_t n = ::recv(ctl, &b, 1, MSG_DONTWAIT);
+      if (n <= 0) kill(cmd, SIGTERM);
+    }
+    if (pr > 0 && (p[0].revents & POLLIN)) {
+      const int c = ::accept(lfd.get(), nullptr, nullptr);
+      if (c >= 0) {
+        if (!send_fd(ctl, c)) kill(cmd, SIGTERM);
+        ::close(c);
+      }
+    }
+    if (g_stop) kill(cmd, SIGTERM);
+    int st = 0;
+    if (::waitpid(cmd, &st, WNOHANG) == cmd) {
+      const int code = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+      write_plain(ctl, "EXIT " + std::to_string(code) + "\n");
+      _exit(code);
+    }
+  }
+  int st = 0;
+  waitpid(cmd, &st, 0);
+  _exit(WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st));
+}
+
+struct Sandbox {
+  Fd ctl;
+  pid_t pid = -1;
+  int port = 0;
+  std::string err;
+};
+
+// Starts the sandbox and waits until it reports its relay port (or fails).
+static Sandbox spawn_confined(const std::vector<std::string>& args, bool& ok) {
+  Sandbox sb;
+  ok = false;
+  int sv[2];
+  if (::socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0) {
+    sb.err = std::string("socketpair: ") + std::strerror(errno);
+    return sb;
+  }
+  const pid_t pid = ::fork();
+  if (pid < 0) {
+    sb.err = std::string("fork: ") + std::strerror(errno);
+    ::close(sv[0]);
+    ::close(sv[1]);
+    return sb;
+  }
+  if (pid == 0) {
+    ::close(sv[0]);
+    sandbox_init(sv[1], args);
+  }
+  ::close(sv[1]);
+  sb.ctl = Fd(sv[0]);
+  sb.pid = pid;
+  const timeval tv = {10, 0};
+  setsockopt(sb.ctl.get(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+  std::string acc;
+  for (;;) {
+    std::string bytes, err;
+    bool eof = false;
+    const int stray = recv_msg(sb.ctl.get(), bytes, eof, err);
+    if (stray >= 0) ::close(stray);  // cannot happen before GO; never leak it
+    if (!err.empty()) {
+      sb.err = err;
+      break;
+    }
+    acc += bytes;
+    const size_t nl = acc.find('\n');
+    if (nl != std::string::npos) {
+      const std::string line = acc.substr(0, nl);
+      if (line.rfind("PORT ", 0) == 0) {
+        sb.port = parse_port(line.substr(5));
+        ok = sb.port > 0;
+      } else if (line.rfind("ERR ", 0) == 0) {
+        sb.err = line.substr(4);
+      }
+      break;
+    }
+    if (eof) break;
+  }
+  if (!ok && sb.err.empty()) sb.err = "the sandbox exited before it was ready";
+  return sb;
+}
+
+// Accepts descriptors relayed out of the sandbox and handles them exactly like
+// connections the proxy accepted itself.
+static void confine_loop(Server& S, int ctl) {
+  std::string acc;
+  for (;;) {
+    std::string bytes, err;
+    bool eof = false;
+    const int c = recv_msg(ctl, bytes, eof, err);
+    if (c >= 0) {
+      if (S.active >= kMaxConnections) {
+        ::close(c);
+      } else {
+        ++S.active;
+        const uint64_t id = ++S.next_id;
+        try {
+          std::thread([&S, id](Fd cl) {
+            try {
+              handle(S, std::move(cl), id);
+            } catch (const std::exception& e) {
+              std::fprintf(stderr, "agentweir: confined connection %llu failed: %s\n",
+                           static_cast<unsigned long long>(id), e.what());
+            } catch (...) {
+              std::fprintf(stderr, "agentweir: confined connection %llu failed (unknown error)\n",
+                           static_cast<unsigned long long>(id));
+            }
+            --S.active;
+          }, Fd(c)).detach();
+        } catch (...) {
+          --S.active;
+          ::close(c);
+        }
+      }
+    }
+    if (!err.empty() || eof) return;
+    acc += bytes;  // the EXIT line; the wait status is what we report
+    const size_t nl = acc.find('\n');
+    if (nl != std::string::npos) acc.erase(0, nl + 1);
+  }
+}
+
+// Hands the log location and identifiers to the command, so an SDK inside it
+// appends to the same chain under the same session without configuration.
+static void export_run_env(const Opts& o, const std::string& session, const std::string& agent) {
+  setenv("AGENTWEIR_LOG", o.log.c_str(), 1);
+  setenv("AGENTWEIR_SESSION", session.c_str(), 1);
+  setenv("AGENTWEIR_AGENT", agent.c_str(), 1);
+#ifdef __linux__
+  // The SDKs find the binary with AGENTWEIR_BIN; point them at the copy that
+  // set this up, even when it is not on PATH.
+  char self[4096];
+  const ssize_t selflen = ::readlink("/proc/self/exe", self, sizeof self - 1);
+  if (selflen > 0) {
+    self[selflen] = '\0';
+    setenv("AGENTWEIR_BIN", self, 1);
+  }
+#endif
+}
+
+// The confined form of `run`: same policy, same log, same capture, but the
+// command cannot reach anything the kernel does not give it - which is one
+// loopback relay.
+static int cmd_run_confined(Server& S, const Opts& o, const std::string& session,
+                            const std::string& agent) {
+  if (!confine_build_supported()) {
+    std::cerr << "error: --confine needs Linux user and network namespaces; "
+                 "this build cannot provide them\n";
+    return 2;
+  }
+  if (!o.watch.empty()) {
+    struct stat wst;
+    if (::stat(o.watch.c_str(), &wst) != 0 || !S_ISDIR(wst.st_mode)) {
+      std::cerr << "error: --watch needs an existing directory: " << o.watch << "\n";
+      return 2;
+    }
+  }
+  bool started = false;
+  Sandbox sb = spawn_confined(o.rest, started);
+  if (!started) {
+    std::cerr << "error: kernel network confinement could not start: " << sb.err << "\n";
+    if (sb.pid > 0) {
+      int st = 0;
+      while (waitpid(sb.pid, &st, 0) < 0 && errno == EINTR) {
+      }
+    }
+    return 2;
+  }
+  const timeval notimeout = {0, 0};
+  setsockopt(sb.ctl.get(), SOL_SOCKET, SO_RCVTIMEO, &notimeout, sizeof notimeout);
+
+  {
+    Event e;
+    e.type = "net.confine";
+    e.layer = "net";
+    e.confidence = "enforced";  // the kernel carries this out, not the program
+    e.decision = "allow";
+    e.session = session;
+    e.agent = agent;
+    e.host = "127.0.0.1";
+    e.port = sb.port;
+    e.reason = "the command runs in its own network namespace, whose only route is a loopback relay to the proxy";
+    e.data = "{\"mechanism\":\"user+network namespace\",\"relay\":\"127.0.0.1:" +
+             std::to_string(sb.port) + "\",\"loopback_only\":true}";
+    S.log->record(e);
+  }
+  std::cerr << "agentweir: confined: user+network namespace, relay 127.0.0.1:" << sb.port
+            << " (direct egress has no route)\n";
+  Snapshot before;
+  if (!o.watch.empty()) before = snapshot_dir(o.watch);
+  record_proc_exec(*S.log, o, session, agent);
+  const auto t0 = std::chrono::steady_clock::now();
+  std::thread rd([&S, &sb] { confine_loop(S, sb.ctl.get()); });
+  if (!write_plain(sb.ctl.get(), "GO\n")) {
+    std::cerr << "error: the sandbox exited before the command could start\n";
+  }
+  g_child = sb.pid;
+  int st = 0;
+  while (waitpid(sb.pid, &st, 0) < 0 && errno == EINTR) {
+  }
+  g_child = 0;
+  const int exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+  const long ms = static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                     std::chrono::steady_clock::now() - t0)
+                                     .count());
+  record_proc_exit(*S.log, session, agent, exit_code, WIFSIGNALED(st) != 0, ms);
+  // The sandbox closes its end on exit, and shutting ours down makes the reader
+  // return even if a process the command left behind is still holding the
+  // control socket open.
+  ::shutdown(sb.ctl.get(), SHUT_RDWR);
+  rd.join();
+  if (!o.watch.empty())
+    record_file_changes(*S.log, before, snapshot_dir(o.watch), session, agent);
+  for (int i = 0; i < 20 && S.active > 0; ++i) usleep(100000);
+  return exit_code;
+}
+
 static int cmd_serve(const Opts& o, bool run_mode) {
   if (o.policy.empty()) {
     std::cerr << "error: --policy is required\n";
@@ -804,6 +1123,10 @@ static int cmd_serve(const Opts& o, bool run_mode) {
   }
   if (run_mode && o.rest.empty()) {
     std::cerr << "error: put the command to run after --, e.g.  agentweir run --policy p.conf -- python3 agent.py\n";
+    return 2;
+  }
+  if (o.confine && !run_mode) {
+    std::cerr << "error: --confine is only for 'run' (it confines the command it starts)\n";
     return 2;
   }
   Server S;
@@ -818,6 +1141,22 @@ static int cmd_serve(const Opts& o, bool run_mode) {
   S.log = log;
   S.session = o.session.empty() ? new_session_id() : o.session;
   S.agent = o.agent;
+
+  struct sigaction sa;
+  std::memset(&sa, 0, sizeof sa);
+  sa.sa_handler = on_signal;
+
+  if (run_mode && o.confine) {
+    // No TCP listener on this side: the sandbox has its own loopback relay and
+    // hands us the connections it accepts.
+    sigaction(SIGINT, &sa, nullptr);
+    sigaction(SIGTERM, &sa, nullptr);
+    signal(SIGPIPE, SIG_IGN);
+    export_run_env(o, S.session, S.agent);
+    std::cerr << "agentweir: mode=" << (S.policy.enforce ? "enforce" : "monitor")
+              << " log=" << o.log << "\n";
+    return cmd_run_confined(S, o, S.session, S.agent);
+  }
 
   std::string lhost = "127.0.0.1";
   int lport = 0;
@@ -840,9 +1179,6 @@ static int cmd_serve(const Opts& o, bool run_mode) {
     return 2;
   }
 
-  struct sigaction sa;
-  std::memset(&sa, 0, sizeof sa);
-  sa.sa_handler = on_signal;
   sigaction(SIGINT, &sa, nullptr);
   sigaction(SIGTERM, &sa, nullptr);
   signal(SIGPIPE, SIG_IGN);
@@ -862,21 +1198,7 @@ static int cmd_serve(const Opts& o, bool run_mode) {
     setenv("no_proxy", "", 1);
     std::cerr << "agentweir: proxy " << proxy << "\n"
               << "agentweir: NOTE programs that ignore proxy settings are not restricted by this mode.\n";
-    // Hand the log location and identifiers to the command, so an SDK inside it
-    // appends to the same chain under the same session without configuration.
-    setenv("AGENTWEIR_LOG", o.log.c_str(), 1);
-    setenv("AGENTWEIR_SESSION", S.session.c_str(), 1);
-    setenv("AGENTWEIR_AGENT", S.agent.c_str(), 1);
-#ifdef __linux__
-    // The SDKs find the binary with AGENTWEIR_BIN; point them at the copy that
-    // set this up, even when it is not on PATH.
-    char self[4096];
-    const ssize_t selflen = ::readlink("/proc/self/exe", self, sizeof self - 1);
-    if (selflen > 0) {
-      self[selflen] = '\0';
-      setenv("AGENTWEIR_BIN", self, 1);
-    }
-#endif
+    export_run_env(o, S.session, S.agent);
     Snapshot before;
     if (!o.watch.empty()) {
       struct stat wst;
@@ -952,6 +1274,10 @@ int main(int argc, char** argv) {
     if (cmd == "suggest") return argc == 3 ? cmd_suggest(argv[2]) : usage();
     if (!parse_opts(argc, argv, 2, cmd == "run", o, err)) {
       std::cerr << "error: " << err << "\n";
+      return 2;
+    }
+    if (o.confine && cmd != "run") {
+      std::cerr << "error: --confine is only for 'run'\n";
       return 2;
     }
     if (cmd == "check") return cmd_check(o);

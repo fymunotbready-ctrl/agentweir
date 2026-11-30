@@ -1,10 +1,11 @@
 # Capture layers: what agentweir sees, and what it cannot
 
-Phase 2 adds three ways for events to reach the log besides the network proxy:
-an MCP proxy, command/file capture around `run`, and an emit API for the agent
-itself. This page says exactly what each one records, how far its evidence goes,
-and where it stops. The behaviours listed under "Tested" are covered by
-`tests/test_phase2.py`, which is part of `make test`.
+Phases 2 and 3 add four ways for events to reach the log besides the network
+proxy: an MCP proxy, command/file capture around `run`, an emit API for the
+agent itself, and - on Linux - a kernel-enforced network namespace. This page
+says exactly what each one records, how far its evidence goes, and where it
+stops. The behaviours listed under "Tested" are covered by
+`tests/test_phase2.py` and `tests/test_phase3.py`, both part of `make test`.
 
 The log already carries a `confidence` label on every record. The rule is:
 
@@ -95,6 +96,40 @@ The Python SDK (`sdk/python/agentweir.py`) and Node SDK
   visible. `data` must be a flat object of strings, numbers and booleans, at most
   4096 bytes once encoded; nested values are refused.
 
+## 5. Kernel-confined network (`net.confine`) — `run --confine`, Linux
+
+```
+agentweir run --confine --policy policy.conf --log audit.jsonl -- ./agent
+```
+
+The command is forked into a new user and network namespace whose only
+interface is loopback. A relay in that namespace listens on `127.0.0.1:PORT`,
+takes the proxy connections the command makes, and hands each accepted socket to
+the proxy in the outer namespace over `SCM_RIGHTS`. The proxy decides and logs
+exactly as before.
+
+- **Recorded:** one `net.confine` record when the namespace is ready, before the
+  command starts: `layer: net`, `confidence: enforced`, `decision: allow`, the
+  relay address, and `data` naming the mechanism. A start that fails produces no
+  record and no command: `--confine` exits 2.
+- **Enforced by the kernel:** everything else. A `connect()` from the command to
+  the host's loopback, a private address, or the public internet fails with
+  `ENETUNREACH` (to the host's own loopback it can be `ECONNREFUSED`, because the
+  namespace's loopback is real but empty). Raw sockets, DNS calls and libraries
+  that ignore proxy variables get the same answer.
+- **Not covered:** files, processes and signals; filesystem Unix sockets, which
+  are shared between namespaces, so a host service listening on one is still
+  reachable; the command may kill its relay (losing the network, not gaining a
+  route); a command that tunnels traffic through an *allowed* host is still
+  allowed to that host; HTTPS content is still not inspected.
+- The command appears as uid 0 inside its namespace (mapped to your uid
+  outside), because that is what lets the namespace be configured at all. It has
+  `CAP_NET_ADMIN` in its own namespace and cannot create a route out of it.
+
+Availability: Linux with unprivileged user namespaces, or root. When the kernel
+refuses, the run fails closed and `tests/test_phase3.py` skips with the kernel's
+reason instead of pretending to pass.
+
 ## One chain, several writers
 
 `run`'s proxy, `mcp-proxy` and each `emit` invocation can write to the same log at
@@ -122,7 +157,14 @@ created next to the log and can be deleted when the log is archived.
 - 20 emitters appending at once (contiguous `seq`, chain verifies);
 - appending to a log that was edited (refused, nothing written);
 - one end-to-end run where a proxy, an MCP proxy and an SDK emitter write to one
-  log, then `verify` accepts it.
+  log, then `verify` accepts it;
+- 21 proxied connections from inside a network namespace while the same command
+  tries (and fails) to reach the host's loopback and the public internet
+  directly, then one chain that verifies;
+- monitor mode inside a namespace: the proxy observes, the kernel still confines;
+- `--confine` without a policy, and `--confine` on `proxy`: refused, exit 2;
+- a command that cannot be executed inside the namespace: exit 127, recorded;
+- `--watch` and `emit` inside the namespace: both still land on the same chain.
 
 Not covered by any of this: a compromised program with write access to the log
 directory can still delete and rebuild it. Ship the log and a signed checkpoint

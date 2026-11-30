@@ -99,7 +99,7 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 
 | Command | What it does |
 |---|---|
-| `run --policy FILE [--log FILE] [--watch DIR] -- CMD...` | Runs CMD with its web traffic going through agentweir; `--watch` also records file changes in DIR |
+| `run --policy FILE [--log FILE] [--watch DIR] [--confine] -- CMD...` | Runs CMD with its web traffic going through agentweir; `--watch` also records file changes in DIR, `--confine` (Linux) makes the network limit kernel-enforced |
 | `mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER...` | Relays MCP over stdio, records tool calls, enforces `deny_tool` |
 | `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block |
@@ -160,6 +160,9 @@ echo '{"type":"note","reason":"done"}' | agentweir emit --log audit.jsonl
 | command/file (`run --watch`) | `proc.exec`, `proc.exit`, `file.write`, `file.delete` (path, size, SHA-256) | `observed` |
 | agent-reported (`emit`, SDKs) | the events the agent chooses to report | `best_effort` |
 
+With `run --confine` the network row is backed twice: the proxy decides, and the
+kernel guarantees the proxy is the only way out.
+
 All four can write to the same log at the same time: every append takes a lock
 and continues the one chain, so `verify` covers the whole run. What each layer
 misses is written down in [`docs/capture.md`](docs/capture.md) — briefly: MCP
@@ -190,8 +193,45 @@ allowed, one blocked by `deny_tool = shell_exec`), fetches a local page through
 the network proxy, writes a report, and reports its own steps through the SDK.
 Three processes write one chain; the script ends by running `verify` over it.
 
+## Kernel-enforced network confinement (Linux)
+
+Everything above relies on the program honouring proxy settings. `--confine`
+removes that assumption for the network: the command runs in its own user and
+network namespace, whose only interface is loopback, and a relay inside that
+namespace hands each connection it accepts to the proxy outside. Policy,
+logging and capture are unchanged, and the log says the kernel did it:
+```
+./agentweir run --confine --policy policy.example.conf --log audit.jsonl -- python3 agent.py
+# {"type":"net.confine","layer":"net","confidence":"enforced","decision":"allow",
+#  "host":"127.0.0.1","port":41234,...}
+```
+A command can be its own hostile witness and it still does not matter: any
+`connect()` to anything except its own loopback relay fails in the kernel -
+`ENETUNREACH` for the network, `ECONNREFUSED` for the host's loopback addresses,
+whose counterpart inside the namespace is real but empty. That holds whether the
+program uses raw sockets, a DNS library, a runtime that ignores `http_proxy`, or
+hard-coded addresses.
+
+What this does and does not cover, precisely:
+
+- **Network reachability only.** Files, processes, signals and filesystem Unix
+  sockets are shared with the host. A service reachable through a Unix socket
+  (for example a container runtime socket) is still reachable.
+- **It needs unprivileged user namespaces** (`/proc/sys/kernel/unprivileged_userns_clone`)
+  or root. If the kernel refuses, `--confine` exits 2 and the command is never
+  started. There is no silent fallback to the proxy-only mode.
+- The command runs as uid 0 *inside* its namespace, mapped to your uid outside,
+  so it sees itself as root. It can reconfigure its own namespace, but it
+  cannot create a route out of it without privileges in the parent one.
+- **The relay is a process, not a kernel feature.** A command with the same uid
+  can kill it. That loses the network; it cannot regain it.
+- HTTPS is still not inspected, and a program is still free to tunnel through
+  an allowed host.
+- Linux only, and the namespace code is newest part of the tool: treat it as
+  carefully tested (40 checks here) rather than audited.
+
 ## What it does NOT do (read this)
-- **It is not a sandbox.** It works by setting proxy environment variables. A program that ignores them, or uses raw sockets, bypasses it. Some tools (for example Node's built-in fetch) ignore proxy variables by default. A kernel-enforced mode is the next milestone.
+- **By default it is not a sandbox.** Plain `run` works by setting proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it (Node's built-in fetch ignores proxy variables by default). `run --confine` closes that hole for the network on Linux, and nothing else: files and processes are not confined.
 - HTTPS content is not inspected: it sees the host and port, not URLs, verbs or bodies.
 - IPv6 literals, user-info URLs and non-HTTP protocols are rejected, not supported.
 - The audit log detects edits, deletions, reordering and removed rotated files, but someone with full write access can rebuild the whole chain or cut off the end unless you hold a signed checkpoint somewhere they cannot write. See `docs/log-threat-model.md`.
@@ -200,7 +240,7 @@ Three processes write one chain; the script ends by running `verify` over it.
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-183 checks under AddressSanitizer and UBSan: 60 end-to-end proxy checks (blocking, bypass attempts, malformed input, tampering, restart, monitor mode, run mode), 37 event-log checks (rotation, sequence continuity across files, edit/delete/reorder/truncate, checkpoints with and without a key, redaction, hostile input) and 86 Phase 2 checks (MCP relay and `deny_tool`, malformed and oversized MCP messages, invalid UTF-8, secrets in tool arguments, command and file capture, symlinks and hostile filenames, emit validation, 20 concurrent emitters on one chain, both SDKs, and the end-to-end demo). The log chain is re-verified independently in Python, not only by our own verifier. Plus a 300-connection stress test under AddressSanitizer and ThreadSanitizer, on Linux x86_64. Run them yourself with `make test` and `make stress` (needs `python3`). CI builds and runs the suite on Linux and macOS on every push; see the badge above. Windows (WSL) and Intel Macs have not been tested.
+223 checks under AddressSanitizer and UBSan: 60 end-to-end proxy checks (blocking, bypass attempts, malformed input, tampering, restart, monitor mode, run mode), 37 event-log checks (rotation, sequence continuity across files, edit/delete/reorder/truncate, checkpoints with and without a key, redaction, hostile input), 86 Phase 2 checks (MCP relay and `deny_tool`, malformed and oversized MCP messages, invalid UTF-8, secrets in tool arguments, command and file capture, symlinks and hostile filenames, emit validation, 20 concurrent emitters on one chain, both SDKs, and the end-to-end demo) and 40 Phase 3 checks (kernel confinement: direct connections to the host's loopback and to the public internet failing in the kernel, proxied traffic and policy still working from inside the namespace, 20 concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and consecutive runs on one chain). The confinement tests skip themselves on kernels that refuse user namespaces, with the kernel's reason, rather than claiming a pass. The log chain is re-verified independently in Python, not only by our own verifier. Plus a 300-connection stress test under AddressSanitizer and ThreadSanitizer, on Linux x86_64. Run them yourself with `make test` and `make stress` (needs `python3`). CI builds and runs the suite on Linux and macOS on every push; see the badge above. Windows (WSL), Intel Macs and macOS confinement have not been tested.
 
 ## Also included
 `tools/agent_scan.py` is a read-only scanner that flags risky settings in AI agent and MCP config files (hardcoded secrets, whole-disk access, unpinned packages). It is a single standard-library Python file: `python3 tools/agent_scan.py`.
