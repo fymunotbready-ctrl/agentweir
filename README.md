@@ -2,7 +2,7 @@
 
 ![ci](https://github.com/fymunotbready-ctrl/agentweir/actions/workflows/ci.yml/badge.svg)
 
-> **Status: early prototype (v0.2). Not security-reviewed. Do not rely on it to protect anything valuable yet.** Bug reports and honest feedback are very welcome: open an issue.
+> **Status: early prototype (v0.3). Not security-reviewed and not audited. Do not rely on it to protect anything valuable yet.** Bug reports and honest feedback are very welcome: open an issue.
 
 Records which servers a program connects to, helps you turn that record into an allowlist, and blocks everything else. Built for AI agents and coding assistants; works with any program that respects proxy settings.
 
@@ -14,7 +14,7 @@ Linux (x86_64 or arm64) and macOS (Apple silicon). The script downloads the rele
 ```
 curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh
 ```
-Pin a release with `AGENTWEIR_VERSION=v0.2.2`; install without sudo with `PREFIX=$HOME/.local`. It needs `curl`, `tar` and `sha256sum` or `shasum`. Intel Macs have no published binary yet: build from source. Read `install.sh` before piping it into a shell, as with any installer.
+Pin a release with `AGENTWEIR_VERSION=v0.3.0`; install without sudo with `PREFIX=$HOME/.local`. It needs `curl`, `tar` and `sha256sum` or `shasum`. Intel Macs have no published binary yet: build from source. Read `install.sh` before piping it into a shell, as with any installer.
 
 ### From source
 
@@ -81,7 +81,7 @@ docker compose logs proxy      # look for BLOCKED
 ### GitHub Action: scan agent and MCP configs on every pull request
 ```yaml
 - uses: actions/checkout@v4
-- uses: fymunotbready-ctrl/agentweir/actions/agent-scan@v0.2.2   # pin a release tag
+- uses: fymunotbready-ctrl/agentweir/actions/agent-scan@v0.3.0   # pin a release tag
   with:
     path: .
     fail-on-high: true
@@ -227,8 +227,9 @@ What this does and does not cover, precisely:
   can kill it. That loses the network; it cannot regain it.
 - HTTPS is still not inspected, and a program is still free to tunnel through
   an allowed host.
-- Linux only, and the namespace code is newest part of the tool: treat it as
-  carefully tested (40 checks here) rather than audited.
+- Linux only, and the namespace code is the newest part of the tool: treat it
+  as carefully tested (40 checks under both ASan/UBSan and ThreadSanitizer)
+  rather than audited.
 
 ## What it does NOT do (read this)
 - **By default it is not a sandbox.** Plain `run` works by setting proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it (Node's built-in fetch ignores proxy variables by default). `run --confine` closes that hole for the network on Linux, and nothing else: files and processes are not confined.
@@ -240,7 +241,35 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-223 checks under AddressSanitizer and UBSan: 60 end-to-end proxy checks (blocking, bypass attempts, malformed input, tampering, restart, monitor mode, run mode), 37 event-log checks (rotation, sequence continuity across files, edit/delete/reorder/truncate, checkpoints with and without a key, redaction, hostile input), 86 Phase 2 checks (MCP relay and `deny_tool`, malformed and oversized MCP messages, invalid UTF-8, secrets in tool arguments, command and file capture, symlinks and hostile filenames, emit validation, 20 concurrent emitters on one chain, both SDKs, and the end-to-end demo) and 40 Phase 3 checks (kernel confinement: direct connections to the host's loopback and to the public internet failing in the kernel, proxied traffic and policy still working from inside the namespace, 20 concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and consecutive runs on one chain). The confinement tests skip themselves on kernels that refuse user namespaces, with the kernel's reason, rather than claiming a pass. The log chain is re-verified independently in Python, not only by our own verifier. Plus a 300-connection stress test under AddressSanitizer and ThreadSanitizer, on Linux x86_64. Run them yourself with `make test` and `make stress` (needs `python3`). CI builds and runs the suite on Linux and macOS on every push; see the badge above. Windows (WSL), Intel Macs and macOS confinement have not been tested.
+223 checks, and which detector each kind of test ran under is listed below rather
+than implied. 60 end-to-end proxy checks (blocking, bypass attempts, malformed
+input, tampering, restart, monitor mode, run mode), 37 event-log checks
+(rotation, sequence continuity across files, edit/delete/reorder/truncate,
+checkpoints with and without a key, redaction, hostile input), 86 Phase 2 checks
+(MCP relay and `deny_tool`, malformed and oversized MCP messages, invalid UTF-8,
+secrets in tool arguments, command and file capture, symlinks and hostile
+filenames, emit validation, 20 concurrent emitters on one chain, both SDKs, and
+the end-to-end demo) and 40 Phase 3 checks (kernel confinement: direct
+connections to the host's loopback and to the public internet failing in the
+kernel, proxied traffic and policy still working from inside the namespace, 20
+concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and
+consecutive runs on one chain). The log chain is re-verified independently in
+Python, not only by our own verifier.
+
+| What ran | Detectors | Command |
+|---|---|---|
+| proxy, event log, MCP, capture, emit, SDKs, demo (183 checks) | AddressSanitizer + UBSan | `make test` |
+| confined network path (40 checks) | AddressSanitizer + UBSan | `make test` |
+| confined network path (same 40 checks) | ThreadSanitizer | `make confine-tsan` |
+| 300 concurrent proxy connections | AddressSanitizer and ThreadSanitizer | `make stress` |
+
+All of the above was run on Linux x86_64 (a gVisor sandbox VM, kernel 4.19.0-gvisor).
+The confined-path suites skip
+themselves, with the kernel's own reason and exit code 0, on kernels that refuse
+unprivileged user namespaces; a skip is printed, never turned into a pass. CI
+runs `make test` on Linux and macOS and `make confine-tsan` on Linux on every
+push, so a runner that blocks namespaces will show that skip there too. Windows
+(WSL), Intel Macs and macOS confinement have not been tested.
 
 ## Also included
 `tools/agent_scan.py` is a read-only scanner that flags risky settings in AI agent and MCP config files (hardcoded secrets, whole-disk access, unpinned packages). It is a single standard-library Python file: `python3 tools/agent_scan.py`.

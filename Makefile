@@ -3,7 +3,7 @@ CXX ?= g++
 #   make VERSION=0.3.0
 # A release whose binary reports a different version than its tag is a lie, so
 # the release workflow fails the build when the two disagree.
-VERSION ?= 0.2.3
+VERSION ?= 0.3.0
 DEFS = -DAGENTWEIR_VERSION=\"$(VERSION)\"
 CXXFLAGS = -std=c++17 -O2 -Wall -Wextra -Wpedantic -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE $(DEFS)
 LDFLAGS = -pthread
@@ -36,6 +36,11 @@ test: asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_log.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_phase2.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_phase3.py ./agentweir-asan
+
+# Phase 3's confined path under the thread detector. Skips itself (exit 0) on
+# kernels that refuse user namespaces, printing the kernel's reason.
+confine-tsan: tsan
+	TSAN_OPTIONS=report_signal_unsafe=0 python3 tests/test_phase3.py ./agentweir-tsan
 
 # 300 concurrent connections through the proxy, under both detectors.
 stress: asan tsan

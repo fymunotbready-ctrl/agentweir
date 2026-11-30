@@ -928,6 +928,31 @@ struct Sandbox {
   std::string err;
 };
 
+// The sandbox init is a fresh exec of this binary, not a fork-and-continue.
+// That matters: unshare(CLONE_NEWUSER) requires a single-threaded caller, and a
+// sanitizer runtime's background thread makes a forked child count as threaded
+// (observed under ThreadSanitizer: EINVAL). A fresh process enters the
+// namespace from its main thread, which is also how a plain build does it.
+static bool self_exe(std::string& out) {
+#ifdef __linux__
+  char buf[4096];
+  const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof buf - 1);
+  if (n > 0) {
+    buf[n] = '\0';
+    out = buf;
+    return true;
+  }
+#endif
+  return false;
+}
+
+// Hidden subcommand: `agentweir __sandbox-init FD COMMAND...`. Not part of the
+// public interface; it is how run --confine gets a clean process to confine.
+static int cmd_sandbox_init(int fd, std::vector<std::string> args) {
+  sandbox_init(fd, args);
+  return 3;  // unreachable
+}
+
 // Starts the sandbox and waits until it reports its relay port (or fails).
 static Sandbox spawn_confined(const std::vector<std::string>& args, bool& ok) {
   Sandbox sb;
@@ -946,7 +971,19 @@ static Sandbox spawn_confined(const std::vector<std::string>& args, bool& ok) {
   }
   if (pid == 0) {
     ::close(sv[0]);
-    sandbox_init(sv[1], args);
+    std::string exe;
+    if (!self_exe(exe)) {
+      write_plain(sv[1], "ERR cannot find this executable for the sandbox init\n");
+      _exit(3);
+    }
+    std::vector<std::string> av{exe, "__sandbox-init", std::to_string(sv[1])};
+    av.insert(av.end(), args.begin(), args.end());
+    std::vector<char*> argv;
+    for (const auto& s : av) argv.push_back(const_cast<char*>(s.c_str()));
+    argv.push_back(nullptr);
+    execv(exe.c_str(), argv.data());
+    write_plain(sv[1], "ERR cannot re-exec the sandbox init\n");
+    _exit(3);
   }
   ::close(sv[1]);
   sb.ctl = Fd(sv[0]);
@@ -1257,6 +1294,14 @@ int main(int argc, char** argv) {
       return 0;
     }
     if (cmd == "selftest") return cmd_selftest();
+    if (cmd == "__sandbox-init") {
+      if (argc < 4) return usage();
+      const int fd = std::atoi(argv[2]);
+      if (fd < 3) return 2;
+      std::vector<std::string> args;
+      for (int i = 3; i < argc; ++i) args.push_back(argv[i]);
+      return cmd_sandbox_init(fd, args);
+    }
     if (cmd == "verify" || cmd == "checkpoint") {
       if (argc < 3) return usage();
       std::string key;

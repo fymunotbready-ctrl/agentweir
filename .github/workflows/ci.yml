@@ -23,6 +23,9 @@ jobs:
       - name: Stress test under ASan and TSan (Linux)
         if: runner.os == 'Linux'
         run: make stress
+      - name: Phase 3 confinement under TSan (Linux)
+        if: runner.os == 'Linux'
+        run: make confine-tsan
       - name: Full test suite (macOS, informational)
         if: runner.os == 'macOS'
         continue-on-error: true

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 - `agentweir run --confine` (Linux): kernel-enforced network confinement. The command runs in a new user and network namespace whose only interface is loopback; a relay there forwards each accepted connection to the proxy over `SCM_RIGHTS`, so policy, logging and capture are unchanged. Direct `connect()` calls - raw sockets, DNS, libraries that ignore proxy settings - fail in the kernel with `ENETUNREACH`, including connections to the host's own loopback. The log gains one `net.confine` record (`layer: net`, `confidence: enforced`) before the command starts. If the kernel refuses user namespaces, the run exits 2 and nothing is started; there is no silent fallback.
 - What `--confine` does not do is documented rather than glossed over: files, processes and filesystem Unix sockets are shared with the host, the command is uid 0 inside its namespace, and a command that kills its relay loses the network but cannot regain it.
 - `agentweir mcp-proxy -- MCP-SERVER`: relays MCP over stdio, records every `tools/call` (tool name, argument hash, redacted preview) and `resources/read`, and enforces `deny_tool` names from the policy. Malformed, oversized and non-UTF-8 messages are logged and handled explicitly, never silently passed on in enforce mode.
