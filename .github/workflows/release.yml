@@ -1,5 +1,6 @@
 name: release
-# Push a tag like v0.2.0 to build binaries, publish them with checksums, and create a release.
+# Push a tag like v0.3.0 to build binaries for Linux x86_64, Linux arm64 and
+# macOS arm64, publish them with SHA-256 checksums, and create a release.
 on:
   push:
     tags: ['v*']
@@ -8,25 +9,44 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
             name: linux-x86_64
+          # Public-repo arm64 runner; builds natively so the binary links against
+          # a real glibc and getaddrinfo keeps working (static glibc breaks DNS).
+          - os: ubuntu-24.04-arm
+            name: linux-arm64
           - os: macos-latest
             name: macos-arm64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: make STATIC=1
-      - run: ./agentweir selftest
+      - name: Build
+        run: make STATIC=1 VERSION="${GITHUB_REF_NAME#v}"
+      - name: Self-test
+        run: ./agentweir selftest
+      - name: The binary reports the release version
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          got=$(./agentweir version | awk '{print $2}')
+          echo "tag=$want binary=$got"
+          if [ "$got" != "$want" ]; then
+            echo "::error::the binary reports $got but the tag is $want"
+            exit 1
+          fi
       - name: Package
         run: |
-          mkdir dist
-          tar -czf "dist/agentweir-${GITHUB_REF_NAME}-${{ matrix.name }}.tar.gz" agentweir README.md LICENSE policy.example.conf
+          set -eu
+          tar -czf "agentweir-${GITHUB_REF_NAME}-${{ matrix.name }}.tar.gz" \
+            agentweir README.md LICENSE policy.example.conf
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
-          path: dist/*.tar.gz
+          path: '*.tar.gz'
+          if-no-files-found: error
+
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -41,6 +61,43 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -eu
           cd dist
+          ls -l
           sha256sum *.tar.gz > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" ./* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
+
+  homebrew:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render the formula
+        run: sh ./scripts/render-homebrew-formula.sh "$GITHUB_REF_NAME" > /tmp/agentweir.rb
+      - name: Publish to the Homebrew tap
+        # Needs a classic token with the `repo` scope for fymunotbready-ctrl/homebrew-agentweir,
+        # saved as the repository secret HOMEBREW_TAP_TOKEN. Without it this step
+        # skips, so a release still succeeds before the tap exists.
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -eu
+          if [ -z "${TAP_TOKEN:-}" ]; then
+            echo "HOMEBREW_TAP_TOKEN is not set; skipping the tap update (see RELEASING.md)."
+            exit 0
+          fi
+          export GH_TOKEN="$TAP_TOKEN"
+          tap=fymunotbready-ctrl/homebrew-agentweir
+          path=Formula/agentweir.rb
+          sha=$(gh api "repos/$tap/contents/$path" --jq .sha 2>/dev/null || true)
+          set -- -f message="agentweir $GITHUB_REF_NAME" \
+                 -f content="$(base64 -w0 /tmp/agentweir.rb)" \
+                 -f branch=main
+          [ -n "$sha" ] && set -- "$@" -f sha="$sha"
+          gh api -X PUT "repos/$tap/contents/$path" "$@" > /dev/null
+          echo "Updated $tap $path to $GITHUB_REF_NAME"

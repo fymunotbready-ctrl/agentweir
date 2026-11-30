@@ -1,10 +1,44 @@
 # Release checklist
 
-1. Update `kVersion` in `src/main.cpp`, add a `CHANGELOG.md` entry.
-2. `make test` passes locally on Linux. Push and confirm the **ci** workflow is green (check the macOS job too).
-3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`. The **release** workflow builds Linux and macOS binaries and publishes them with `SHA256SUMS`.
-4. Download one tarball and verify it: `sha256sum -c SHA256SUMS --ignore-missing`.
-5. Test the install paths on a clean machine or VM: source build, `docker build -t agentweir .`, and the Compose example.
-6. Homebrew: in the `homebrew-agentweir` tap repo, copy `packaging/homebrew/agentweir.rb`, set the tag URL and its sha256, then `brew install --build-from-source ./agentweir.rb && brew test agentweir`.
-7. Update the website and README if commands changed. Post the release notes.
-8. Later: add build provenance attestations and signed tags so security-minded users can verify where binaries came from.
+1. Add a `CHANGELOG.md` entry. The version comes from the tag, so there is no
+   version constant to edit: the release workflow builds with
+   `VERSION="${GITHUB_REF_NAME#v}"` and fails if `agentweir version` disagrees
+   with the tag.
+2. `make test` and `make stress` pass locally, and `make` builds cleanly.
+   Push and confirm the **ci** workflow is green (Linux and macOS jobs).
+3. Tag and push: `git tag -a v0.3.0 -m "v0.3.0" && git push origin v0.3.0`.
+   The **release** workflow builds Linux x86_64, Linux arm64 and macOS arm64,
+   writes `SHA256SUMS`, and creates the release.
+4. Check the published assets: three tarballs plus `SHA256SUMS`. Then verify
+   end to end, which is what a user does:
+   ```
+   curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | PREFIX="$HOME/.local" sh
+   ~/.local/bin/agentweir version     # must print the tag's version
+   ```
+5. Homebrew. `scripts/render-homebrew-formula.sh v0.3.0` renders the formula for a
+   tag (it fills in the tag's source-archive SHA-256). First time only, create the
+   tap and publish the formula sh (needs the GitHub CLI signed in as the owner):
+   ```
+   gh repo create fymunotbready-ctrl/homebrew-agentweir --public \
+     --description "Homebrew tap for agentweir"
+   git clone https://github.com/fymunotbready-ctrl/homebrew-agentweir /tmp/tap
+   mkdir -p /tmp/tap/Formula
+   ./scripts/render-homebrew-formula.sh v0.3.0 > /tmp/tap/Formula/agentweir.rb
+   git -C /tmp/tap add -A && git -C /tmp/tap commit -m agentweir && git -C /tmp/tap push
+   ```
+   Save a classic token with the `repo` scope as the repository secret
+   `HOMEBREW_TAP_TOKEN` and later tags update the formula automatically.
+   On a Mac, confirm `brew tap fymunotbready-ctrl/agentweir && brew install agentweir`.
+6. Clean-machine install, timed, on each platform (Linux x86_64, Linux arm64,
+   macOS arm64): target under 5 minutes from a bare machine with `curl` and
+   `tar`. Record the actual time in the release checklist.
+7. Repository metadata (description and topics) lives outside git:
+   ```
+   gh repo edit fymunotbready-ctrl/agentweir \
+     --description "See every action your AI agents take, block what you did not allow, and prove what happened. Default-deny egress proxy plus a tamper-evident audit log. Early prototype, not a sandbox." \
+     --add-topic ai-agents --add-topic agent-security --add-topic llm-security \
+     --add-topic egress-proxy --add-topic audit-log --add-topic tamper-evident \
+     --add-topic mcp --add-topic ai-safety --add-topic devsecops --add-topic cpp
+   ```
+8. Post the release notes. Later: build provenance attestations and signed tags
+   so security-minded users can verify where binaries came from.

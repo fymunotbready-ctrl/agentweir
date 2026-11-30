@@ -1,0 +1,22 @@
+# Homebrew formula for agentweir (tap: homebrew-agentweir).
+# Generated for one tag by scripts/render-homebrew-formula.sh; edit the template
+# packaging/homebrew/agentweir.rb.in, not the rendered Formula file. Builds from
+# source, so it works on both Apple silicon and Intel Macs.
+class Agentweir < Formula
+  desc "Default-deny egress proxy and hash-chained audit log for AI agents (early prototype)"
+  homepage "https://github.com/fymunotbready-ctrl/agentweir"
+  url "__URL__"
+  sha256 "__SHA256__"
+  license "MIT"
+  version "__VERSION__"
+
+  def install
+    system "make", "VERSION=#{version}"
+    bin.install "agentweir"
+  end
+
+  test do
+    assert_match "PASS", shell_output("#{bin}/agentweir selftest")
+    assert_match version.to_s, shell_output("#{bin}/agentweir version")
+  end
+end

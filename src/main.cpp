@@ -31,7 +31,12 @@
 
 using namespace aw;
 
-static const char* const kVersion = "0.2.0";
+// Set by the build (see Makefile). The release workflow passes the git tag, so a
+// binary can no longer claim a version that does not match the release it shipped in.
+#ifndef AGENTWEIR_VERSION
+#define AGENTWEIR_VERSION "0.0.0-dev"
+#endif
+static const char* const kVersion = AGENTWEIR_VERSION;
 
 static volatile sig_atomic_t g_stop = 0;
 static volatile sig_atomic_t g_child = 0;

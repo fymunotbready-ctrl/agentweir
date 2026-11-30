@@ -1,5 +1,11 @@
 CXX ?= g++
-CXXFLAGS = -std=c++17 -O2 -Wall -Wextra -Wpedantic -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE
+# The version printed by `agentweir version`. Release builds pass the tag:
+#   make VERSION=0.3.0
+# A release whose binary reports a different version than its tag is a lie, so
+# the release workflow fails the build when the two disagree.
+VERSION ?= 0.2.3
+DEFS = -DAGENTWEIR_VERSION=\"$(VERSION)\"
+CXXFLAGS = -std=c++17 -O2 -Wall -Wextra -Wpedantic -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE $(DEFS)
 LDFLAGS = -pthread
 ifeq ($(shell uname),Linux)
 LDFLAGS += -pie -Wl,-z,relro,-z,now
@@ -18,10 +24,20 @@ agentweir: src/main.cpp src/*.hpp
 # Build with memory-error and undefined-behaviour detectors (used by the tests).
 asan: src/main.cpp src/*.hpp
 	$(CXX) -std=c++17 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer \
-	  src/main.cpp -o agentweir-asan -pthread
+	  $(DEFS) src/main.cpp -o agentweir-asan -pthread
+
+# Build with the thread detector (used for the concurrent stress test).
+tsan: src/main.cpp src/*.hpp
+	$(CXX) -std=c++17 -O1 -g -Wall -Wextra -fsanitize=thread -fno-omit-frame-pointer \
+	  $(DEFS) src/main.cpp -o agentweir-tsan -pthread
 
 test: asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_agentweir.py ./agentweir-asan
 
+# 300 concurrent connections through the proxy, under both detectors.
+stress: asan tsan
+	ASAN_OPTIONS=detect_leaks=0 TSAN_OPTIONS=report_signal_unsafe=0 python3 tests/stress.py ./agentweir-asan
+	TSAN_OPTIONS=report_signal_unsafe=0 python3 tests/stress.py ./agentweir-tsan
+
 clean:
-	rm -f agentweir agentweir-asan
+	rm -f agentweir agentweir-asan agentweir-tsan

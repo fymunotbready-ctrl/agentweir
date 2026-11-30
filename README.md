@@ -1,14 +1,24 @@
-# agentweir (working name)
+# agentweir
 
-![ci](https://github.com/YOURUSERNAME/agentweir/actions/workflows/ci.yml/badge.svg)
+![ci](https://github.com/fymunotbready-ctrl/agentweir/actions/workflows/ci.yml/badge.svg)
 
 > **Status: early prototype (v0.2). Not security-reviewed. Do not rely on it to protect anything valuable yet.** Bug reports and honest feedback are very welcome: open an issue.
 
 Records which servers a program connects to, helps you turn that record into an allowlist, and blocks everything else. Built for AI agents and coding assistants; works with any program that respects proxy settings.
 
-## Install (build from source)
+## Install
 
-There are no prebuilt binaries: you compile it from the source in this repo. Building downloads nothing. It needs a C++17 compiler and `make`.
+### One command
+
+Linux (x86_64 or arm64) and macOS (Apple silicon). The script downloads the release for your machine, verifies it against the published SHA-256 checksums, and only installs it if the checksum matches:
+```
+curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh
+```
+Pin a release with `AGENTWEIR_VERSION=v0.2.2`; install without sudo with `PREFIX=$HOME/.local`. It needs `curl`, `tar` and `sha256sum` or `shasum`. Intel Macs have no published binary yet: build from source. Read `install.sh` before piping it into a shell, as with any installer.
+
+### From source
+
+Building downloads nothing. It needs a C++17 compiler and `make`.
 
 **Linux** (Debian/Ubuntu shown; use your own package manager otherwise)
 ```
@@ -26,7 +36,7 @@ agentweir uses Unix networking and does not build natively on Windows. Use WSL2 
 
 **Then, on all three:**
 ```
-git clone https://github.com/YOURUSERNAME/agentweir
+git clone https://github.com/fymunotbready-ctrl/agentweir
 cd agentweir
 make
 ./agentweir selftest        # should print 4 PASS lines
@@ -71,7 +81,7 @@ docker compose logs proxy      # look for BLOCKED
 ### GitHub Action: scan agent and MCP configs on every pull request
 ```yaml
 - uses: actions/checkout@v4
-- uses: YOURUSERNAME/agentweir/actions/agent-scan@v0.2.0   # pin a release tag
+- uses: fymunotbready-ctrl/agentweir/actions/agent-scan@v0.2.2   # pin a release tag
   with:
     path: .
     fail-on-high: true
@@ -79,7 +89,11 @@ docker compose logs proxy      # look for BLOCKED
 The scan is read-only, uses only the Python standard library, and writes a summary to the job page.
 
 ### Homebrew
-A formula template is in `packaging/homebrew/`. It is not published yet.
+The tap is not published yet. The formula lives in `packaging/homebrew/agentweir.rb` and builds from the source archive of the tagged release:
+```
+brew install --build-from-source ./packaging/homebrew/agentweir.rb
+```
+The one-time steps to publish the tap, and the automatic update on later tags, are in `RELEASING.md`; once published it is `brew tap fymunotbready-ctrl/agentweir && brew install agentweir`.
 
 ## Commands
 
@@ -110,7 +124,7 @@ Policy files are a few `key = value` lines (see `policy.example.conf`). Everythi
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-58 end-to-end tests (blocking, bypass attempts, malformed input, tampering, restart, monitor mode, run mode) under AddressSanitizer and UBSan, plus a 300-connection stress test under AddressSanitizer and ThreadSanitizer, on Linux x86_64. Run them yourself on Linux with `make test` (needs `python3`). CI builds on Linux and macOS on every push; see the badge above. Windows (WSL) has not been tested.
+59 end-to-end checks (blocking, bypass attempts, malformed input, tampering, restart, monitor mode, run mode) under AddressSanitizer and UBSan, plus a 300-connection stress test under AddressSanitizer and ThreadSanitizer, on Linux x86_64. Run them yourself with `make test` and `make stress` (needs `python3`). CI builds and runs the suite on Linux and macOS on every push; see the badge above. Windows (WSL) and Intel Macs have not been tested.
 
 ## Also included
 `tools/agent_scan.py` is a read-only scanner that flags risky settings in AI agent and MCP config files (hardcoded secrets, whole-disk access, unpinned packages). It is a single standard-library Python file: `python3 tools/agent_scan.py`.

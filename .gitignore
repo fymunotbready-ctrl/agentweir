@@ -1,5 +1,6 @@
 agentweir
 agentweir-asan
 agentweir-tsan
+dist/
 *.jsonl
 __pycache__/
