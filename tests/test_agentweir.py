@@ -195,7 +195,9 @@ check("audit log chain verifies", v.returncode == 0, v.stdout)
 check("independent hashlib re-verification agrees", independent_verify(LOG))
 lines = open(LOG).read().splitlines()
 check("audit log recorded decisions", any('"decision":"deny"' in l for l in lines) and any('"decision":"allow"' in l for l in lines))
-check("close records carry byte counts", any('"event":"close"' in l and '"up":12' in l for l in lines))
+check("close records carry byte counts", any('"type":"net.close"' in l and '"up":12' in l for l in lines))
+check("records are schema v2 with a global sequence and id",
+      all('"v":2' in l and '"id":"evt_' in l for l in lines))
 
 # tampering
 orig = open(LOG).read()
@@ -244,7 +246,9 @@ r = raw(mp, f"CONNECT 127.0.0.1:{ECHO_PORT} HTTP/1.1\r\n\r\n", read_all=False)
 stop_proxy(pm)
 check("monitor mode lets traffic through", status(r) == "200", r)
 check("monitor mode logs what it would have denied", "monitor_would_deny" in open(MLOG).read())
-check("close record keeps the real decision (not a misleading 'allow')", '"event":"close","decision":"monitor_would_deny"' in open(MLOG).read())
+check("close record keeps the real decision (not a misleading 'allow')",
+      any('"type":"net.close"' in l and '"decision":"monitor_would_deny"' in l
+          for l in open(MLOG).read().splitlines()))
 rp = run("report", MLOG)
 check("report lists host:port with counts", f"127.0.0.1:{ECHO_PORT}" in rp.stdout and "WOULD-BLOCK" in rp.stdout, rp.stdout)
 sg = run("suggest", MLOG)

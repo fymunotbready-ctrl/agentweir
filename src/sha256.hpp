@@ -100,4 +100,34 @@ class Sha256 {
   uint64_t total_;
 };
 
+// HMAC-SHA256 (RFC 2104), used to sign log checkpoints. A checkpoint is only as
+// strong as the key file: someone who has the key can forge one.
+inline std::string hmac_sha256(const std::string& key, const std::string& msg) {
+  uint8_t k[64];
+  std::memset(k, 0, sizeof k);
+  if (key.size() > 64) {
+    const std::string h = Sha256::of(key);
+    std::string raw;
+    raw.reserve(32);
+    for (size_t i = 0; i + 1 < h.size(); i += 2)
+      raw.push_back(static_cast<char>(std::stoi(h.substr(i, 2), nullptr, 16)));
+    std::memcpy(k, raw.data(), raw.size());
+  } else {
+    std::memcpy(k, key.data(), key.size());
+  }
+  std::string ipad, opad;
+  ipad.reserve(64 + msg.size());
+  opad.reserve(64 + 32);
+  for (int i = 0; i < 64; ++i) {
+    ipad.push_back(static_cast<char>(k[i] ^ 0x36));
+    opad.push_back(static_cast<char>(k[i] ^ 0x5c));
+  }
+  const std::string inner = Sha256::of(ipad + msg);
+  std::string inner_raw;
+  inner_raw.reserve(32);
+  for (size_t i = 0; i + 1 < inner.size(); i += 2)
+    inner_raw.push_back(static_cast<char>(std::stoi(inner.substr(i, 2), nullptr, 16)));
+  return Sha256::of(opad + inner_raw);
+}
+
 }  // namespace aw

@@ -103,7 +103,9 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block |
 | `suggest LOGFILE` | Drafts a policy from what was observed |
 | `check --policy FILE HOST:PORT` | Explains whether a destination would be allowed (no network used) |
-| `verify LOGFILE` | Checks the hash chain; detects edited, deleted or reordered records |
+| `verify LOGFILE [--key FILE]` | Checks the hash chain across rotated files, and the checkpoint if there is one |
+| `checkpoint LOGFILE [--key FILE]` | Signs the chain as it stands now, so later truncation is detectable |
+| `redact [--check]` | Shows what the log's secret filter does to text on stdin |
 | `proxy --policy FILE` | Runs just the proxy, so you can point tools at it yourself |
 
 Policy files are a few `key = value` lines (see `policy.example.conf`). Everything not listed is denied. Blocked connections print a visible `agentweir: BLOCKED host:port - reason` line, because many tools only show a confusing error.
@@ -116,15 +118,40 @@ Policy files are a few `key = value` lines (see `policy.example.conf`). Everythi
 - Hash-chained JSONL audit log. Each connection writes two records (open and close); `report` counts only the open ones.
 - Makes no network connections of its own and sends no telemetry. It writes only the log file you name.
 
+## The event log
+
+One JSONL file, one hash chain, schema v2: `v`, `seq`, `id`, `ts`, `session`,
+`agent`, `type`, `layer`, `confidence`, `decision`, `rule`, `reason`, the network
+fields for `net.*` events, optional `data`, `prev` and `hash`. `seq` is global and
+does not restart.
+
+- **Redaction.** Credential-shaped values (GitHub, OpenAI, AWS, Slack, Google and
+  GitLab tokens, JWTs, bearer tokens, `name=value` secrets, PEM key blocks) become
+  `[REDACTED:<hash prefix>]` before the record is written, so the same secret is
+  still correlatable but never stored. `agentweir redact < file` shows the filter.
+  It is pattern matching, not a guarantee: a secret in an unusual shape can get
+  through.
+- **Rotation.** `--rotate-bytes` (default 64 MiB) and `--keep` (default 5) rotate
+  the log; the chain continues across the files and `verify` walks them in order.
+- **Checkpoints.** `agentweir checkpoint LOG --key FILE` records "the chain held N
+  records and ended with hash H" and signs it. Without one, cutting off the newest
+  records cannot be detected; with one it is reported.
+- Naming a session and agent (`--session ID --agent NAME`) puts them on every
+  record, so one run can be told apart from another in a report.
+
+What the log can and cannot detect is spelled out in
+[`docs/log-threat-model.md`](docs/log-threat-model.md), and every statement there
+has a test.
+
 ## What it does NOT do (read this)
 - **It is not a sandbox.** It works by setting proxy environment variables. A program that ignores them, or uses raw sockets, bypasses it. Some tools (for example Node's built-in fetch) ignore proxy variables by default. A kernel-enforced mode is the next milestone.
 - HTTPS content is not inspected: it sees the host and port, not URLs, verbs or bodies.
 - IPv6 literals, user-info URLs and non-HTTP protocols are rejected, not supported.
-- The audit log detects edits in the middle of the file, but someone with full write access can rebuild the whole chain or cut off the end. Ship logs off the machine for stronger guarantees.
+- The audit log detects edits, deletions, reordering and removed rotated files, but someone with full write access can rebuild the whole chain or cut off the end unless you hold a signed checkpoint somewhere they cannot write. See `docs/log-threat-model.md`.
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-59 end-to-end checks (blocking, bypass attempts, malformed input, tampering, restart, monitor mode, run mode) under AddressSanitizer and UBSan, plus a 300-connection stress test under AddressSanitizer and ThreadSanitizer, on Linux x86_64. Run them yourself with `make test` and `make stress` (needs `python3`). CI builds and runs the suite on Linux and macOS on every push; see the badge above. Windows (WSL) and Intel Macs have not been tested.
+97 checks under AddressSanitizer and UBSan: 60 end-to-end proxy checks (blocking, bypass attempts, malformed input, tampering, restart, monitor mode, run mode) and 37 event-log checks (rotation, sequence continuity across files, edit/delete/reorder/truncate, checkpoints with and without a key, redaction, hostile input). The log chain is re-verified independently in Python, not only by our own verifier. Plus a 300-connection stress test under AddressSanitizer and ThreadSanitizer, on Linux x86_64. Run them yourself with `make test` and `make stress` (needs `python3`). CI builds and runs the suite on Linux and macOS on every push; see the badge above. Windows (WSL) and Intel Macs have not been tested.
 
 ## Also included
 `tools/agent_scan.py` is a read-only scanner that flags risky settings in AI agent and MCP config files (hardcoded secrets, whole-disk access, unpinned packages). It is a single standard-library Python file: `python3 tools/agent_scan.py`.

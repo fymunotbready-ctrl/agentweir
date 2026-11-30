@@ -21,6 +21,10 @@ inline std::string trim(const std::string& s) {
 
 // Escapes for JSON. Anything outside printable ASCII becomes \u00XX so a
 // hostile request can never inject structure into the audit log.
+//
+// Uses the same short escapes as Python's json.dumps (\n, \t, \r, \b, \f) so an
+// independent verifier that re-serialises a parsed record reproduces the exact
+// bytes this writes; otherwise the two would disagree on newline escapes.
 inline std::string json_escape(const std::string& in, size_t max_len = 300) {
   std::string out;
   for (size_t i = 0; i < in.size() && i < max_len; ++i) {
@@ -29,6 +33,16 @@ inline std::string json_escape(const std::string& in, size_t max_len = 300) {
       out += "\\\"";
     } else if (c == '\\') {
       out += "\\\\";
+    } else if (c == '\n') {
+      out += "\\n";
+    } else if (c == '\r') {
+      out += "\\r";
+    } else if (c == '\t') {
+      out += "\\t";
+    } else if (c == '\b') {
+      out += "\\b";
+    } else if (c == '\f') {
+      out += "\\f";
     } else if (c < 0x20 || c >= 0x7f) {
       char b[8];
       std::snprintf(b, sizeof b, "\\u%04x", static_cast<unsigned>(c));

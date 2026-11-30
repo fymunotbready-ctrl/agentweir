@@ -3,7 +3,8 @@
 //   agentweir run    --policy FILE [--log FILE] -- COMMAND [ARGS...]
 //   agentweir proxy  --policy FILE [--log FILE] [--listen HOST:PORT]
 //   agentweir check  --policy FILE HOST:PORT [METHOD]
-//   agentweir verify LOGFILE
+//   agentweir verify LOGFILE [--key FILE]
+//   agentweir checkpoint LOGFILE [--key FILE]
 //   agentweir selftest
 //
 // HONEST LIMITATION: this works by pointing the agent at a local proxy through
@@ -49,9 +50,19 @@ static void on_signal(int sig) {
 struct Server {
   Policy policy;
   AuditLog* log = nullptr;
+  std::string session, agent;
   std::atomic<uint64_t> next_id{0};
   std::atomic<int> active{0};
 };
+
+// A per-process id so events from one run can be grouped in a report. It is not
+// a secret and carries no information about the machine.
+static std::string new_session_id() {
+  char b[48];
+  std::snprintf(b, sizeof b, "sess_%08x%04x", static_cast<unsigned>(time(nullptr)),
+                static_cast<unsigned>(getpid() & 0xffff));
+  return b;
+}
 
 static const int kMaxConnections = 256;
 static const int kIdleMs = 120000;
@@ -137,13 +148,18 @@ static void handle(Server& S, Fd client, uint64_t id) {
   setsockopt(client.get(), SOL_SOCKET, SO_RCVTIMEO, &rcv, sizeof rcv);
   setsockopt(client.get(), SOL_SOCKET, SO_SNDTIMEO, &snd, sizeof snd);
 
-  auto rec = [&](const char* event, const char* decision, const std::string& method,
+  auto rec = [&](const char* type, const char* decision, const std::string& method,
                  const std::string& host, int port, const std::string& reason, uint64_t up = 0,
                  uint64_t down = 0) {
-    AuditLog::Event e;
-    e.conn = id;
-    e.event = event;
+    Event e;
+    e.type = type;
+    e.layer = "net";
+    // enforced: the proxy refused it. observed: we saw it but could not block it.
+    e.confidence = S.policy.enforce ? "enforced" : "observed";
     e.decision = decision;
+    e.session = S.session;
+    e.agent = S.agent;
+    e.conn = id;
     e.method = method;
     e.host = host;
     e.port = port;
@@ -151,7 +167,7 @@ static void handle(Server& S, Fd client, uint64_t id) {
     e.up = up;
     e.down = down;
     S.log->record(e);
-    if (std::strcmp(event, "request") == 0 && std::strcmp(decision, "allow") != 0) {
+    if (std::strcmp(type, "net.connect") == 0 && std::strcmp(decision, "allow") != 0) {
       const std::string who = host.empty() ? "(malformed request)" : host + ":" + std::to_string(port);
       const char* label = std::strcmp(decision, "deny") == 0 ? "BLOCKED"
                           : std::strcmp(decision, "error") == 0 ? "ERROR" : "WOULD BLOCK";
@@ -161,7 +177,7 @@ static void handle(Server& S, Fd client, uint64_t id) {
     }
   };
   auto bad = [&](int code, const char* text, const std::string& why) {
-    rec("request", "deny", "", "", 0, why);
+    rec("net.connect", "deny", "", "", 0, why);
     reply(client.get(), code, text, why);
   };
 
@@ -195,28 +211,28 @@ static void handle(Server& S, Fd client, uint64_t id) {
   std::string reason;
   const bool violates = violates_policy(S.policy, host, port, rq.method, is_connect, reason);
   if (violates && S.policy.enforce) {
-    rec("request", "deny", rq.method, host, port, reason);
+    rec("net.connect", "deny", rq.method, host, port, reason);
     return reply(client.get(), 403, "Forbidden", "blocked by policy: " + reason);
   }
 
   ConnectResult cr = connect_host(host, port, S.policy.enforce && !S.policy.private_ok(host), 8000);
   if (cr.blocked) {
-    rec("request", "deny", rq.method, host, port, cr.error);
+    rec("net.connect", "deny", rq.method, host, port, cr.error);
     return reply(client.get(), 403, "Forbidden", "blocked by policy: " + cr.error);
   }
   if (!cr.fd.ok()) {
-    rec("request", "error", rq.method, host, port, cr.error);
+    rec("net.connect", "error", rq.method, host, port, cr.error);
     return reply(client.get(), 502, "Bad Gateway", cr.error);
   }
   const char* dec = "allow";
   if (violates) {
     dec = "monitor_would_deny";
-    rec("request", dec, rq.method, host, port, reason);
+    rec("net.connect", dec, rq.method, host, port, reason);
   } else if (cr.saw_private && !S.policy.private_ok(host)) {
     dec = "monitor_would_deny";
-    rec("request", dec, rq.method, host, port, "host resolves to a private or internal address");
+    rec("net.connect", dec, rq.method, host, port, "host resolves to a private or internal address");
   } else {
-    rec("request", dec, rq.method, host, port, "allowlisted");
+    rec("net.connect", dec, rq.method, host, port, "allowlisted");
   }
 
   Fd upstream = std::move(cr.fd);
@@ -246,7 +262,7 @@ static void handle(Server& S, Fd client, uint64_t id) {
     up += rest.size();
   }
   relay(client.get(), upstream.get(), kIdleMs, up, down);
-  rec("close", dec, rq.method, host, port, "closed", up, down);
+  rec("net.close", dec, rq.method, host, port, "closed", up, down);
 }
 
 static Fd make_listener(const std::string& host, int port, int& bound, std::string& err) {
@@ -291,7 +307,14 @@ static void accept_loop(Server& S, int lfd, std::atomic<bool>& stop) {
       std::thread([&S, id](Fd cl) {
         try {
           handle(S, std::move(cl), id);
+        } catch (const std::exception& e) {
+          // Never swallow this silently: a failure here means a connection was
+          // dropped and its event was not recorded, and the user has to know.
+          std::fprintf(stderr, "agentweir: connection %llu failed: %s\n",
+                       static_cast<unsigned long long>(id), e.what());
         } catch (...) {
+          std::fprintf(stderr, "agentweir: connection %llu failed (unknown error)\n",
+                       static_cast<unsigned long long>(id));
         }
         --S.active;
       }, std::move(c)).detach();
@@ -303,6 +326,9 @@ static void accept_loop(Server& S, int lfd, std::atomic<bool>& stop) {
 
 struct Opts {
   std::string policy, log = "agentweir-audit.jsonl", listen = "127.0.0.1:8899";
+  std::string session, agent = "unknown";
+  size_t rotate_bytes = 64u << 20;
+  int keep = 5;
   std::vector<std::string> rest;
 };
 
@@ -313,13 +339,34 @@ static bool parse_opts(int argc, char** argv, int start, bool cmd_mode, Opts& o,
       for (++i; i < argc; ++i) o.rest.push_back(argv[i]);
       return true;
     }
-    if (a == "--policy" || a == "--log" || a == "--listen") {
+    if (a == "--policy" || a == "--log" || a == "--listen" || a == "--session" ||
+        a == "--agent" || a == "--rotate-bytes" || a == "--keep") {
       if (i + 1 >= argc) {
         err = "missing value for " + a;
         return false;
       }
       const std::string v = argv[++i];
-      (a == "--policy" ? o.policy : a == "--log" ? o.log : o.listen) = v;
+      if (a == "--policy") o.policy = v;
+      else if (a == "--log") o.log = v;
+      else if (a == "--listen") o.listen = v;
+      else if (a == "--session") o.session = v;
+      else if (a == "--agent") o.agent = v;
+      else if (a == "--rotate-bytes") {
+        char* end = nullptr;
+        const unsigned long long n = std::strtoull(v.c_str(), &end, 10);
+        if (!end || *end || n > (1ull << 32)) {
+          err = "bad --rotate-bytes value (bytes, 0 disables rotation)";
+          return false;
+        }
+        o.rotate_bytes = static_cast<size_t>(n);
+      } else {
+        const int k = parse_port(v == "0" ? "1" : v);
+        if (k < 0) {
+          err = "bad --keep value";
+          return false;
+        }
+        o.keep = k;
+      }
     } else if (!a.empty() && a[0] == '-') {
       err = "unknown option " + a;
       return false;
@@ -339,12 +386,34 @@ static int usage() {
                "  agentweir run    --policy FILE [--log FILE] -- COMMAND [ARGS...]\n"
                "  agentweir proxy  --policy FILE [--log FILE] [--listen 127.0.0.1:8899]\n"
                "  agentweir check  --policy FILE HOST:PORT [METHOD]\n"
-               "  agentweir verify LOGFILE\n"
+               "  agentweir verify LOGFILE [--key FILE]   chain, rotation and checkpoint\n"
+               "  agentweir checkpoint LOGFILE [--key FILE]  sign the chain as it is now\n"
+               "  agentweir redact [--check]           filter secrets from stdin\n"
                "  agentweir report LOGFILE            what the program connected to\n"
                "  agentweir suggest LOGFILE           draft a policy from what was observed\n"
                "  agentweir selftest\n"
-               "  agentweir version\n";
+               "  agentweir version\n"
+               "\n"
+               "Logging options (run/proxy): --session ID --agent NAME --rotate-bytes N --keep N\n";
   return 2;
+}
+
+// Reads an optional "--key FILE" from the arguments after a log path.
+static bool parse_key_arg(int argc, char** argv, int start, std::string& key, std::string& err) {
+  for (int i = start; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--key") {
+      if (i + 1 >= argc) {
+        err = "missing value for --key";
+        return false;
+      }
+      key = argv[++i];
+    } else {
+      err = "unknown option " + a;
+      return false;
+    }
+  }
+  return true;
 }
 
 static int cmd_selftest() {
@@ -364,14 +433,69 @@ static int cmd_selftest() {
   return bad ? 1 : 0;
 }
 
-static int cmd_verify(const std::string& path) {
+static int cmd_verify(const std::string& path, const std::string& key_path) {
+  std::string key, kerr;
+  if (!key_path.empty()) {
+    key = read_key_file(key_path, kerr);
+    if (key.empty()) {
+      std::cout << "FAILED: " << kerr << "\n";
+      return 1;
+    }
+  }
   std::string err, last;
   uint64_t count = 0, seq = 0;
   if (!AuditLog::verify(path, err, count, last, seq)) {
     std::cout << "FAILED: " << err << "\n";
     return 1;
   }
-  std::cout << "OK: " << count << " records, chain valid, last hash " << last << "\n";
+  std::ifstream cp(checkpoint_path(path));
+  if (cp) {
+    std::string cerr2;
+    if (!check_checkpoint(path, key, cerr2)) {
+      std::cout << "FAILED: checkpoint: " << cerr2 << "\n";
+      return 1;
+    }
+    std::cout << "OK: " << count << " records across " << AuditLog::segments(path).size()
+              << " file(s), chain valid, checkpoint matches, last hash " << last << "\n";
+    return 0;
+  }
+  std::cout << "OK: " << count << " records across " << AuditLog::segments(path).size()
+            << " file(s), chain valid, last hash " << last << "\n";
+  if (count > 0)
+    std::cout << "note: there is no checkpoint next to this log, so cutting off the newest "
+                 "records would not be detected (see `agentweir checkpoint`)\n";
+  return 0;
+}
+
+static int cmd_checkpoint(const std::string& path, const std::string& key_path) {
+  std::string key, err;
+  if (!key_path.empty()) {
+    key = read_key_file(key_path, err);
+    if (key.empty()) {
+      std::cerr << "error: " << err << "\n";
+      return 1;
+    }
+  }
+  if (!write_checkpoint(path, key, err)) {
+    std::cerr << "error: " << err << "\n";
+    return 1;
+  }
+  std::cout << "wrote " << checkpoint_path(path)
+            << (key.empty() ? " (unsigned: detects truncation only, not a forged checkpoint)"
+                            : " (signed with the key file)")
+            << "\n";
+  return 0;
+}
+
+static int cmd_redact(bool check_only) {
+  std::string in((std::istreambuf_iterator<char>(std::cin)), std::istreambuf_iterator<char>());
+  if (check_only) {
+    // Used by the tests and by scripts that want to refuse secret-shaped input.
+    const bool found = contains_secret_shape(in);
+    std::cout << (found ? "SECRET-SHAPED TEXT FOUND\n" : "no secret-shaped text found\n");
+    return found ? 1 : 0;
+  }
+  std::cout << redact_secrets(in);
   return 0;
 }
 
@@ -406,9 +530,12 @@ static bool load_verified(const std::string& path, std::vector<std::string>& lin
     std::cerr << "error: log failed verification: " << err << "\n";
     return false;
   }
-  std::ifstream in(path);
-  std::string line;
-  while (std::getline(in, line)) lines.push_back(line);
+  // Rotation means the chain can span several files; read them oldest first.
+  for (const std::string& seg : AuditLog::segments(path)) {
+    std::ifstream in(seg);
+    std::string line;
+    while (std::getline(in, line)) lines.push_back(line);
+  }
   return true;
 }
 
@@ -418,7 +545,7 @@ static int cmd_report(const std::string& path) {
   struct C { long allow = 0, deny = 0, would = 0, err = 0; };
   std::map<std::string, C> m;
   for (const auto& l : lines) {
-    if (field_str(l, "event") != "request") continue;
+    if (field_str(l, "type") != "net.connect") continue;
     const std::string host = field_str(l, "host"), d = field_str(l, "decision");
     const std::string key = host.empty() ? "(malformed request)" : host + ":" + std::to_string(field_num(l, "port"));
     C& c = m[key];
@@ -440,7 +567,7 @@ static int cmd_suggest(const std::string& path) {
   std::set<std::string> hosts, priv;
   std::set<long> ports;
   for (const auto& l : lines) {
-    if (field_str(l, "event") != "request") continue;
+    if (field_str(l, "type") != "net.connect") continue;
     const std::string d = field_str(l, "decision"), host = field_str(l, "host");
     if (host.empty() || (d != "allow" && d != "monitor_would_deny")) continue;
     if (field_str(l, "reason").find("private") != std::string::npos) {
@@ -496,12 +623,14 @@ static int cmd_serve(const Opts& o, bool run_mode) {
   AuditLog* log = nullptr;
   try {
     S.policy = Policy::load(o.policy);
-    log = new AuditLog(o.log);
+    log = new AuditLog(o.log, o.rotate_bytes, o.keep);
   } catch (const std::exception& e) {
     std::cerr << "error: " << e.what() << "\n";
     return 2;
   }
   S.log = log;
+  S.session = o.session.empty() ? new_session_id() : o.session;
+  S.agent = o.agent;
 
   std::string lhost = "127.0.0.1";
   int lport = 0;
@@ -587,7 +716,19 @@ int main(int argc, char** argv) {
       return 0;
     }
     if (cmd == "selftest") return cmd_selftest();
-    if (cmd == "verify") return argc == 3 ? cmd_verify(argv[2]) : usage();
+    if (cmd == "verify" || cmd == "checkpoint") {
+      if (argc < 3) return usage();
+      std::string key;
+      if (!parse_key_arg(argc, argv, 3, key, err)) {
+        std::cerr << "error: " << err << "\n";
+        return 2;
+      }
+      return cmd == "verify" ? cmd_verify(argv[2], key) : cmd_checkpoint(argv[2], key);
+    }
+    if (cmd == "redact") {
+      const bool check = argc > 2 && std::string(argv[2]) == "--check";
+      return cmd_redact(check);
+    }
     if (cmd == "report") return argc == 3 ? cmd_report(argv[2]) : usage();
     if (cmd == "suggest") return argc == 3 ? cmd_suggest(argv[2]) : usage();
     if (!parse_opts(argc, argv, 2, cmd == "run", o, err)) {
