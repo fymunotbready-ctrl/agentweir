@@ -5,6 +5,12 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag (e.g. v0.3.0)"
+        required: true
+        default: "v0.3.0"
+        type: string
 permissions:
   contents: read
 jobs:
@@ -24,13 +30,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.version || github.ref_name }}
       - name: Build
-        run: make STATIC=1 VERSION="${GITHUB_REF_NAME#v}"
+        run: |
+          tag="${{ github.event.inputs.version || github.ref_name }}"
+          make STATIC=1 VERSION="${tag#v}"
       - name: Self-test
         run: ./agentweir selftest
       - name: The binary reports the release version
         run: |
-          want="${GITHUB_REF_NAME#v}"
+          want="${{ github.event.inputs.version || github.ref_name }}"
+          want="${want#v}"
           got=$(./agentweir version | awk '{print $2}')
           echo "tag=$want binary=$got"
           if [ "$got" != "$want" ]; then
@@ -40,7 +51,8 @@ jobs:
       - name: Package
         run: |
           set -eu
-          tar -czf "agentweir-${GITHUB_REF_NAME}-${{ matrix.name }}.tar.gz" \
+          tag="${{ github.event.inputs.version || github.ref_name }}"
+          tar -czf "agentweir-${tag}-${{ matrix.name }}.tar.gz" \
             agentweir README.md LICENSE policy.example.conf
       - uses: actions/upload-artifact@v4
         with:
@@ -63,14 +75,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          tag="${{ github.event.inputs.version || github.ref_name }}"
           cd dist
           ls -l
           sha256sum *.tar.gz > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" ./* \
+          gh release create "$tag" ./* \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
-            --title "$GITHUB_REF_NAME" \
+            --title "$tag" \
             --generate-notes
 
   homebrew:
@@ -78,8 +91,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.version || github.ref_name }}
       - name: Render the formula
-        run: sh ./scripts/render-homebrew-formula.sh "$GITHUB_REF_NAME" > /tmp/agentweir.rb
+        run: |
+          tag="${{ github.event.inputs.version || github.ref_name }}"
+          sh ./scripts/render-homebrew-formula.sh "$tag" > /tmp/agentweir.rb
       - name: Publish to the Homebrew tap
         # Needs a classic token with the `repo` scope for fymunotbready-ctrl/homebrew-agentweir,
         # saved as the repository secret HOMEBREW_TAP_TOKEN. Without it this step
@@ -96,9 +113,9 @@ jobs:
           tap=fymunotbready-ctrl/homebrew-agentweir
           path=Formula/agentweir.rb
           sha=$(gh api "repos/$tap/contents/$path" --jq .sha 2>/dev/null || true)
-          set -- -f message="agentweir $GITHUB_REF_NAME" \
+          set -- -f message="agentweir ${{ github.event.inputs.version || github.ref_name }}" \
                  -f content="$(base64 -w0 /tmp/agentweir.rb)" \
                  -f branch=main
           [ -n "$sha" ] && set -- "$@" -f sha="$sha"
           gh api -X PUT "repos/$tap/contents/$path" "$@" > /dev/null
-          echo "Updated $tap $path to $GITHUB_REF_NAME"
+          echo "Updated $tap $path to ${{ github.event.inputs.version || github.ref_name }}"
