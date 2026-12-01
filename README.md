@@ -271,7 +271,7 @@ push on Linux; run it locally with `make stress`. The confined-path suites skip
 themselves, with the kernel's own reason and exit code 0, on kernels that refuse
 unprivileged user namespaces; a skip is printed, never turned into a pass. CI
 runs `make test` on Linux and macOS and `make confine-tsan` on Linux on every
-push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) and macOS confinement have not been tested. Intel Macs have a published binary, but it is built on `macos-15-intel` and has not been tested on real hardware.
+push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) and macOS confinement have not been tested.
 
 ## Also included
 `tools/agent_scan.py` is a read-only scanner that flags risky settings in AI agent and MCP config files (hardcoded secrets, whole-disk access, unpinned packages). It is a single standard-library Python file: `python3 tools/agent_scan.py`.
