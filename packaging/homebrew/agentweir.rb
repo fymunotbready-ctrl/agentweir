@@ -6,7 +6,7 @@ class Agentweir < Formula
   desc "Default-deny egress proxy and hash-chained audit log for AI agents (early prototype)"
   homepage "https://github.com/fymunotbready-ctrl/agentweir"
   url "https://github.com/fymunotbready-ctrl/agentweir/archive/refs/tags/v0.3.0.tar.gz"
-  sha256 "b9ef6282c503ad5ce92ef54628ebedea28cd6b134c6a9646bfbdb2bbb328655d"
+  sha256 "b54aca21e32fc7fe652c41f28a4b71e9c3f53b10a5267b887a8480c78dc0c5c3"
   license "MIT"
   version "0.3.0"
 
