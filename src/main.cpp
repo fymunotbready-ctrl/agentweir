@@ -830,6 +830,7 @@ static bool write_plain(int fd, const std::string& s) {
   return true;
 }
 
+#ifdef __linux__
 // Runs inside the new namespace. Single-threaded on purpose: it forks, relays
 // descriptors and waits, and nothing here may exec (the command is its child).
 static void sandbox_init(int ctl, const std::vector<std::string>& args) {
@@ -920,6 +921,7 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
   waitpid(cmd, &st, 0);
   _exit(WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st));
 }
+#endif  // __linux__
 
 struct Sandbox {
   Fd ctl;
@@ -949,10 +951,16 @@ static bool self_exe(std::string& out) {
 // Hidden subcommand: `agentweir __sandbox-init FD COMMAND...`. Not part of the
 // public interface; it is how run --confine gets a clean process to confine.
 static int cmd_sandbox_init(int fd, std::vector<std::string> args) {
+#ifdef __linux__
   sandbox_init(fd, args);
+#else
+  (void)fd;
+  (void)args;
+#endif
   return 3;  // unreachable
 }
 
+#ifdef __linux__
 // Starts the sandbox and waits until it reports its relay port (or fails).
 static Sandbox spawn_confined(const std::vector<std::string>& args, bool& ok) {
   Sandbox sb;
@@ -1057,6 +1065,7 @@ static void confine_loop(Server& S, int ctl) {
     if (nl != std::string::npos) acc.erase(0, nl + 1);
   }
 }
+#endif  // __linux__
 
 // Hands the log location and identifiers to the command, so an SDK inside it
 // appends to the same chain under the same session without configuration.
@@ -1081,6 +1090,15 @@ static void export_run_env(const Opts& o, const std::string& session, const std:
 // loopback relay.
 static int cmd_run_confined(Server& S, const Opts& o, const std::string& session,
                             const std::string& agent) {
+#ifndef __linux__
+  (void)S;
+  (void)o;
+  (void)session;
+  (void)agent;
+  std::cerr << "error: --confine needs Linux user and network namespaces; "
+               "this build cannot provide them\n";
+  return 2;
+#else
   if (!confine_build_supported()) {
     std::cerr << "error: --confine needs Linux user and network namespaces; "
                  "this build cannot provide them\n";
@@ -1151,6 +1169,7 @@ static int cmd_run_confined(Server& S, const Opts& o, const std::string& session
     record_file_changes(*S.log, before, snapshot_dir(o.watch), session, agent);
   for (int i = 0; i < 20 && S.active > 0; ++i) usleep(100000);
   return exit_code;
+#endif  // __linux__
 }
 
 static int cmd_serve(const Opts& o, bool run_mode) {

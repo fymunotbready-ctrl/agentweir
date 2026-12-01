@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdio>
 #include <ctime>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -67,10 +68,19 @@ inline std::string join(const std::vector<std::string>& parts, const char* sep) 
 
 inline std::string iso_now() {
   const time_t t = time(nullptr);
-  struct tm tmv;
-  gmtime_r(&t, &tmv);
+  // gmtime_r is not declared under -std=c++17 on macOS (strict ANSI hides the
+  // POSIX extension), so use std::gmtime and serialise access to its shared
+  // buffer. record() already holds its own mutex, but write_checkpoint() and a
+  // future caller may not, and a data race in a log timestamp is still a bug.
+  static std::mutex m;
+  std::lock_guard<std::mutex> lk(m);
+  const struct tm* tmv = std::gmtime(&t);
   char b[32];
-  strftime(b, sizeof b, "%Y-%m-%dT%H:%M:%SZ", &tmv);
+  if (tmv) {
+    strftime(b, sizeof b, "%Y-%m-%dT%H:%M:%SZ", tmv);
+  } else {
+    b[0] = '\0';
+  }
   return b;
 }
 
