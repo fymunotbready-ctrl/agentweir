@@ -1,0 +1,28 @@
+name: move-v0.3.0-tag
+on:
+  push:
+    branches: [move-tag]
+permissions:
+  contents: write
+jobs:
+  move-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Delete old release and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release delete v0.3.0 --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null || echo "release not found, skipping"
+          git push origin :refs/tags/v0.3.0 2>/dev/null || echo "remote tag not found, skipping"
+          git tag -d v0.3.0 2>/dev/null || echo "local tag not found, skipping"
+      - name: Create new tag at latest commit on main
+        run: |
+          set -eu
+          git fetch origin main
+          git checkout main
+          git tag -a v0.3.0 -m "v0.3.0" HEAD
+          git push origin v0.3.0
