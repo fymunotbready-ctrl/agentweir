@@ -422,6 +422,8 @@ static int usage() {
                "  agentweir checkpoint LOGFILE [--key FILE]  sign the chain as it is now\n"
                "  agentweir redact [--check]           filter secrets from stdin\n"
                "  agentweir report LOGFILE            what the program connected to\n"
+               "  agentweir push   --log FILE [--api URL] [--token T] [--name N] [--agent A] [--org ID]\n"
+               "  agentweir pull   --session ID [--api URL] [--token T] [--out FILE]\n"
                "  agentweir suggest LOGFILE           draft a policy from what was observed\n"
                "  agentweir selftest\n"
                "  agentweir version\n"
@@ -1302,6 +1304,65 @@ static int cmd_serve(const Opts& o, bool run_mode) {
   return exit_code;
 }
 
+static std::string env_or(const char* name, const std::string& fallback) {
+  const char* v = std::getenv(name);
+  return (v && *v) ? std::string(v) : fallback;
+}
+
+static int cmd_push(int argc, char** argv) {
+  std::string log_path, api, token, name, agent, org;
+  for (int i = 2; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--log" && i + 1 < argc) log_path = argv[++i];
+    else if (a == "--api" && i + 1 < argc) api = argv[++i];
+    else if (a == "--token" && i + 1 < argc) token = argv[++i];
+    else if (a == "--name" && i + 1 < argc) name = argv[++i];
+    else if (a == "--agent" && i + 1 < argc) agent = argv[++i];
+    else if (a == "--org" && i + 1 < argc) org = argv[++i];
+    else if (log_path.empty() && a.rfind("--", 0) != 0) log_path = a;
+    else { std::cerr << "error: unknown option " << a << "\n"; return 2; }
+  }
+  if (log_path.empty()) { std::cerr << "error: --log FILE required\n"; return 2; }
+  if (api.empty()) api = env_or("AGENTWEIR_API", "http://localhost:8000");
+  if (token.empty()) token = env_or("AGENTWEIR_TOKEN", "");
+  if (token.empty()) { std::cerr << "error: no token (set AGENTWEIR_TOKEN or --token)\n"; return 2; }
+  if (name.empty()) name = log_path;
+
+  std::string cmd = "curl -sS -X POST";
+  cmd += " -H \"Authorization: Bearer " + token + "\"";
+  cmd += " -F \"file=@" + log_path + "\"";
+  cmd += " -F \"name=" + name + "\"";
+  if (!agent.empty()) cmd += " -F \"agent=" + agent + "\"";
+  if (!org.empty()) cmd += " -F \"org_id=" + org + "\"";
+  cmd += " \"" + api + "/api/v1/sessions/upload\"";
+  int rc = std::system(cmd.c_str());
+  return rc == 0 ? 0 : 2;
+}
+
+static int cmd_pull(int argc, char** argv) {
+  std::string session_id, api, token, out_path;
+  for (int i = 2; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--session" && i + 1 < argc) session_id = argv[++i];
+    else if (a == "--api" && i + 1 < argc) api = argv[++i];
+    else if (a == "--token" && i + 1 < argc) token = argv[++i];
+    else if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+    else if (session_id.empty() && a.rfind("--", 0) != 0) session_id = a;
+    else { std::cerr << "error: unknown option " << a << "\n"; return 2; }
+  }
+  if (session_id.empty()) { std::cerr << "error: session id required (--session ID)\n"; return 2; }
+  if (api.empty()) api = env_or("AGENTWEIR_API", "http://localhost:8000");
+  if (token.empty()) token = env_or("AGENTWEIR_TOKEN", "");
+  if (token.empty()) { std::cerr << "error: no token (set AGENTWEIR_TOKEN or --token)\n"; return 2; }
+
+  std::string cmd = "curl -sS";
+  cmd += " -H \"Authorization: Bearer " + token + "\"";
+  cmd += " \"" + api + "/api/v1/sessions/" + session_id + "/events?limit=100000\"";
+  if (!out_path.empty()) cmd += " -o \"" + out_path + "\"";
+  int rc = std::system(cmd.c_str());
+  return rc == 0 ? 0 : 2;
+}
+
 int main(int argc, char** argv) {
   if (argc < 2) return usage();
   const std::string cmd = argv[1];
@@ -1335,6 +1396,8 @@ int main(int argc, char** argv) {
       return cmd_redact(check);
     }
     if (cmd == "report") return argc == 3 ? cmd_report(argv[2]) : usage();
+    if (cmd == "push") return cmd_push(argc, argv);
+    if (cmd == "pull") return cmd_pull(argc, argv);
     if (cmd == "suggest") return argc == 3 ? cmd_suggest(argv[2]) : usage();
     if (!parse_opts(argc, argv, 2, cmd == "run", o, err)) {
       std::cerr << "error: " << err << "\n";
