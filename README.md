@@ -256,15 +256,18 @@ concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and
 consecutive runs on one chain). The log chain is re-verified independently in
 Python, not only by our own verifier.
 
-| What ran | Detectors | Command |
+| What ran in this environment | Detectors | Command |
 |---|---|---|
 | proxy, event log, MCP, capture, emit, SDKs, demo (183 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (40 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 40 checks) | ThreadSanitizer | `make confine-tsan` |
-| 300 concurrent proxy connections | AddressSanitizer and ThreadSanitizer | `make stress` |
 
 All of the above was run on Linux x86_64 (a gVisor sandbox VM, kernel 4.19.0-gvisor).
-The confined-path suites skip
+
+Not run in this environment: the 300-concurrent-connection stress test
+(`make stress`, 300 connections through the proxy under both AddressSanitizer
+and ThreadSanitizer). It is defined by `make stress` and is run in CI on every
+push on Linux; run it locally with `make stress`. The confined-path suites skip
 themselves, with the kernel's own reason and exit code 0, on kernels that refuse
 unprivileged user namespaces; a skip is printed, never turned into a pass. CI
 runs `make test` on Linux and macOS and `make confine-tsan` on Linux on every
