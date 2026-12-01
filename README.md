@@ -10,11 +10,11 @@ Records which servers a program connects to, helps you turn that record into an 
 
 ### One command
 
-Linux (x86_64 or arm64) and macOS (Apple silicon). The script downloads the release for your machine, verifies it against the published SHA-256 checksums, and only installs it if the checksum matches:
+Linux (x86_64 or arm64) and macOS (Apple silicon or Intel). The script downloads the release for your machine, verifies it against the published SHA-256 checksums, and only installs it if the checksum matches:
 ```
 curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh
 ```
-Pin a release with `AGENTWEIR_VERSION=v0.3.0`; install without sudo with `PREFIX=$HOME/.local`. It needs `curl`, `tar` and `sha256sum` or `shasum`. Intel Macs have no published binary yet: build from source. Read `install.sh` before piping it into a shell, as with any installer.
+Pin a release with `AGENTWEIR_VERSION=v0.3.0`; install without sudo with `PREFIX=$HOME/.local`. It needs `curl`, `tar` and `sha256sum` or `shasum`. Read `install.sh` before piping it into a shell, as with any installer.
 
 ### From source
 
@@ -271,8 +271,7 @@ push on Linux; run it locally with `make stress`. The confined-path suites skip
 themselves, with the kernel's own reason and exit code 0, on kernels that refuse
 unprivileged user namespaces; a skip is printed, never turned into a pass. CI
 runs `make test` on Linux and macOS and `make confine-tsan` on Linux on every
-push, so a runner that blocks namespaces will show that skip there too. Windows
-(WSL), Intel Macs and macOS confinement have not been tested.
+push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) and macOS confinement have not been tested. Intel Macs have a published binary, but it is built on `macos-15-intel` and has not been tested on real hardware.
 
 ## Also included
 `tools/agent_scan.py` is a read-only scanner that flags risky settings in AI agent and MCP config files (hardcoded secrets, whole-disk access, unpinned packages). It is a single standard-library Python file: `python3 tools/agent_scan.py`.
