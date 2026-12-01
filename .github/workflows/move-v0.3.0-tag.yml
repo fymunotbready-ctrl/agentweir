@@ -22,6 +22,7 @@ jobs:
       - name: Create new tag at latest commit on main
         run: |
           set -eu
-          git fetch origin main
-          git tag -a v0.3.0 -m "v0.3.0" origin/main
+          MAIN_SHA=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+          echo "main is at $MAIN_SHA"
+          git tag -a v0.3.0 -m "v0.3.0" "$MAIN_SHA"
           git push origin v0.3.0
