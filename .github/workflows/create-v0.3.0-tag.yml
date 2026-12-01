@@ -1,0 +1,27 @@
+name: create-v0.3.0-tag
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create and push v0.3.0 tag if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if git rev-parse -q --verify refs/tags/v0.3.0 >/dev/null; then
+            echo "v0.3.0 already exists; nothing to do"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a v0.3.0 49df1ee -m "v0.3.0"
+          git push origin v0.3.0
+          echo "created v0.3.0"
