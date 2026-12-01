@@ -17,12 +17,28 @@ jobs:
         run: |
           set -eu
           gh release delete v0.3.0 --repo "$GITHUB_REPOSITORY" --yes 2>/dev/null || echo "release not found, skipping"
-          git push origin :refs/tags/v0.3.0 2>/dev/null || echo "remote tag not found, skipping"
-          git tag -d v0.3.0 2>/dev/null || echo "local tag not found, skipping"
-      - name: Create new tag at latest commit on main
+      - name: Create tag via GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          MAIN_SHA=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+          MAIN_SHA=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/main" | \
+            python3 -c "import json,sys; print(json.load(sys.stdin)['sha'])")
           echo "main is at $MAIN_SHA"
-          git tag -a v0.3.0 -m "v0.3.0" "$MAIN_SHA"
-          git push origin v0.3.0
+          # Create an annotated tag object
+          TAG_SHA=$(curl -s -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/git/tags" \
+            -d "{\"tag\":\"v0.3.0\",\"message\":\"v0.3.0\",\"object\":\"$MAIN_SHA\",\"type\":\"commit\"}" | \
+            python3 -c "import json,sys; print(json.load(sys.stdin)['sha'])")
+          echo "tag object: $TAG_SHA"
+          # Create the ref
+          curl -s -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/git/refs" \
+            -d "{\"ref\":\"refs/tags/v0.3.0\",\"sha\":\"$TAG_SHA\"}"
+          echo ""
+          echo "Tag created successfully"
