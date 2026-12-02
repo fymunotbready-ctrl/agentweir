@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import User, Session as SessionModel, Event, Organization
+from app.models import User, Session as SessionModel, Event, Organization, Alert
 from app.deps import require_org_member
 from app.schemas import SessionCreate, SessionOut, EventOut, LogUploadResult, HostSummary
 
@@ -221,6 +221,31 @@ async def upload_log(
     db.commit()
 
     hosts = sorted({e.get("host") for e in events_data if e.get("host")})
+    blocked_hosts = sorted({e.get("host") for e in events_data if e.get("host") and e.get("decision") == "deny"})
+    if blocked_hosts:
+        alert = Alert(
+            user_id=user.id,
+            org_id=org_id,
+            session_id=session.id,
+            kind="blocked_hosts",
+            severity="warning",
+            message=f"{len(blocked_hosts)} blocked host(s) in session {session.id}: " + ", ".join(blocked_hosts[:10]),
+        )
+        db.add(alert)
+        db.commit()
+        # Best-effort webhook dispatch (never blocks the response).
+        import os, threading
+        wh = os.environ.get("ALERT_WEBHOOK_URL")
+        if wh:
+            def _send():
+                try:
+                    import urllib.request, json as _j
+                    data = _j.dumps({"text": alert.message}).encode()
+                    req = urllib.request.Request(wh, data=data, headers={"Content-Type": "application/json"})
+                    urllib.request.urlopen(req, timeout=5)
+                except Exception:
+                    pass
+            threading.Thread(target=_send, daemon=True).start()
     return LogUploadResult(
         session_id=session.id,
         events_ingested=len(events_data),

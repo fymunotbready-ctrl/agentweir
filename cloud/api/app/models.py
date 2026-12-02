@@ -119,3 +119,17 @@ class Policy(Base):
     updated_at = Column(DateTime(timezone=True), default=_now, onupdate=_now)
 
     org = relationship("Organization", back_populates="policies")
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    org_id = Column(String, ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True)
+    session_id = Column(String, ForeignKey("sessions.id", ondelete="SET NULL"), nullable=True, index=True)
+    kind = Column(String, nullable=False, default="blocked_hosts")
+    severity = Column(String, nullable=False, default="warning")  # info, warning, critical
+    message = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_now)
+    acknowledged = Column(Boolean, default=False)
