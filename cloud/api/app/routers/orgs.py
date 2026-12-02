@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import User, Organization, OrgMember
+from collections import Counter, defaultdict
+from app.models import User, Organization, OrgMember, Session as SessionModel, Event
 from app.deps import require_org_member
 from app.schemas import OrgCreate, OrgOut, OrgMemberOut
 
@@ -70,3 +71,40 @@ def list_members(
             email=m.user.email if m.user else None,
         ))
     return out
+
+
+@router.get("/{org_id}/summary")
+def org_summary(
+    org_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Aggregate counts across all sessions in an org."""
+    org, _ = require_org_member(db, user, org_id)
+    sessions = db.query(SessionModel).filter(SessionModel.org_id == org_id).all()
+    event_count = 0
+    blocked = 0
+    allowed = 0
+    hosts: Counter = Counter()
+    blocked_hosts = set()
+    for s in sessions:
+        for e in s.events:
+            event_count += 1
+            if e.decision == "deny":
+                blocked += 1
+            elif e.decision == "allow":
+                allowed += 1
+            if e.host:
+                hosts[e.host] += 1
+                if e.event_type == "net.connect" and e.decision == "deny":
+                    blocked_hosts.add(e.host)
+    return {
+        "org_id": org_id,
+        "org_name": org.name,
+        "sessions": len(sessions),
+        "event_count": event_count,
+        "blocked": blocked,
+        "allowed": allowed,
+        "top_hosts": [{"host": h, "count": c} for h, c in hosts.most_common(10)],
+        "blocked_hosts": sorted(blocked_hosts),
+    }
