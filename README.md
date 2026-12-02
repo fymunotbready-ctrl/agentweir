@@ -277,5 +277,25 @@ push, so a runner that blocks namespaces will show that skip there too. Windows 
 ## Also included
 `tools/agent_scan.py` is a read-only scanner that flags risky settings in AI agent and MCP config files (hardcoded secrets, whole-disk access, unpinned packages). It is a single standard-library Python file: `python3 tools/agent_scan.py`.
 
+### AgentTrace (replay, evals, regression, CI)
+`agenttrace/` is a standard-library Python module over an agentweir audit log:
+```
+python3 -m agenttrace audit.jsonl --binary ./agentweir            # verify chain + run evals
+python3 -m agenttrace audit.jsonl --binary ./agentweir --baseline base.jsonl  # + regression diff
+python3 -m agenttrace audit.jsonl --binary ./agentweir --json     # machine-readable report
+```
+It reuses `agentweir verify` for chain integrity, then runs pass/fail assertions
+(no blocked network, no denied tools, no file deletes, no large files, no
+best-effort records, no errors) and emits a GitHub Actions step summary when
+`GITHUB_STEP_SUMMARY` is set. Exit code is 0 only when everything passes.
+
+### Red-team lab
+`examples/redteam/run.py` runs a small set of adversarial scenarios against a
+binary and reports pass/fail:
+```
+python3 examples/redteam/run.py ./agentweir
+```
+These are behaviour checks, not a security certification. See `examples/redteam/README.md`.
+
 ## License
 MIT. See `LICENSE`.

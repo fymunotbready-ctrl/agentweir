@@ -48,7 +48,7 @@ export default function Dashboard() {
             key={s.id}
             style={{ border: "1px solid #ddd", borderRadius: 8, padding: 16, marginBottom: 12 }}
           >
-            <strong>{s.name || s.id}</strong>
+            <a href={`/sessions/${s.id}`}><strong>{s.name || s.id}</strong></a>
             {s.agent ? ` — agent: ${s.agent}` : ""}
             <br />
             {s.event_count} events — chain {s.hash_chain_valid ? "valid" : "INVALID"}

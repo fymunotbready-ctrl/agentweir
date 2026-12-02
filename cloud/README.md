@@ -53,6 +53,9 @@ agentweir pull --session <id> --out pulled.json
 | GET | /api/v1/sessions/{id} | Session detail |
 | GET | /api/v1/sessions/{id}/events | Events |
 | GET | /api/v1/sessions/{id}/hosts | Host summary |
+| GET | /api/v1/sessions/{id}/summary | Event summary (counts by type/layer/decision) |
+| GET | /api/v1/sessions/{id}/hall | Hall-monitor scan (flags) |
+| GET | /api/v1/sessions/{id}/report | Hosts + summary for dashboards |
 | POST | /api/v1/sessions/upload | Upload a JSONL audit log |
 | GET/POST/PUT/DELETE | /api/v1/policies | Policy CRUD |
 | GET/POST | /api/v1/orgs | Organization management |

@@ -602,7 +602,6 @@ static int cmd_report(const std::string& path) {
   // Human-readable summary beyond hosts.
   long records = 0, proc_exec = 0, file_write = 0, file_delete = 0, tool_call = 0,
        tool_deny = 0, emit = 0, net_block = 0, large = 0;
-  std::set<std::string> hosts_seen;
   for (const auto& l : lines) {
     ++records;
     const std::string t = field_str(l, "type");
@@ -612,7 +611,8 @@ static int cmd_report(const std::string& path) {
     else if (t == "tool.call") {
       ++tool_call;
       if (field_str(l, "decision") == "deny") ++tool_deny;
-    } else if (field_str(l, "layer") == "emit") ++emit;
+    }
+    if (field_str(l, "layer") == "emit") ++emit;
     if (t == "net.connect" && field_str(l, "decision") == "deny") ++net_block;
     if (l.find("\"large\":true") != std::string::npos) ++large;
   }
@@ -1236,9 +1236,9 @@ static void capture_stream(int fd, int mirror_fd, AuditLog& log, const std::stri
   const std::string type = std::string("proc.") + (std::strcmp(stream_name, "stdout") == 0 ? "stdout" : "stderr");
   auto flush = [&]() {
     if (acc.empty()) return;
-    std::string chunk = acc;
-    if (chunk.size() > 2048) chunk = chunk.substr(0, 2048);
-    acc.clear();
+    const size_t n = std::min(acc.size(), static_cast<size_t>(2048));
+    std::string chunk = acc.substr(0, n);
+    acc.erase(0, n);
     Event e;
     e.type = type;
     e.layer = "proc";
@@ -1271,9 +1271,9 @@ static void capture_stream(int fd, int mirror_fd, AuditLog& log, const std::stri
       off += static_cast<size_t>(w);
     }
     acc.append(buf, static_cast<size_t>(n));
-    if (acc.size() >= 2048) flush();
+    while (acc.size() >= 2048) flush();
   }
-  flush();
+  while (!acc.empty()) flush();
   ::close(fd);
 }
 
@@ -1291,15 +1291,15 @@ static int cmd_serve(const Opts& o, bool run_mode) {
     return 2;
   }
   Server S;
-  AuditLog* log = nullptr;
+  std::unique_ptr<AuditLog> log;
   try {
     S.policy = Policy::load(o.policy);
-    log = new AuditLog(o.log, o.rotate_bytes, o.keep);
+    log.reset(new AuditLog(o.log, o.rotate_bytes, o.keep));
   } catch (const std::exception& e) {
     std::cerr << "error: " << e.what() << "\n";
     return 2;
   }
-  S.log = log;
+  S.log = log.get();
   S.session = o.session.empty() ? new_session_id() : o.session;
   S.agent = o.agent;
 

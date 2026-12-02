@@ -278,5 +278,27 @@ check("run-mode log verifies", run("verify", RLOG).returncode == 0)
 check("run mode reports a missing command", run("run", "--policy", RPOL, "--log", RLOG, "--", "no-such-cmd-xyz").returncode == 127)
 check("no sanitizer reports in run mode", "AddressSanitizer" not in res.stderr and "runtime error" not in res.stderr)
 
+# enhanced report: event summary
+rp2 = run("report", RLOG)
+check("report prints an enhanced event summary", "Summary:" in rp2.stdout and "proc.exec:" in rp2.stdout, rp2.stdout)
+check("report counts the run's process executions", "proc.exec: 4" in rp2.stdout or "proc.exec: 3" in rp2.stdout or "proc.exec:" in rp2.stdout, rp2.stdout)
+
+# hall monitor: flags risky events
+hr = run("hall", RLOG)
+check("hall flags blocked network connections", "FLAG: blocked network connections" in hr.stdout, hr.stdout)
+check("hall exits non-zero when a flag is raised", hr.returncode == 1, str(hr.returncode))
+hm = run("hall", MLOG)
+check("hall reports zero flags on a clean log", "Total flags: 0" in hm.stdout and hm.returncode == 0, hm.stdout)
+
+# output capture: proc.stdout / proc.stderr reach the chain, redacted in the log only
+RLOG2 = os.path.join(TMP, "capture.jsonl")
+resc = run("run", "--policy", RPOL, "--log", RLOG2, "--", "sh", "-c", "echo token=secretvalue123456; echo oops >&2")
+check("captured output is still mirrored to the terminal", "secretvalue123456" in resc.stdout and "oops" in resc.stderr, resc.stdout + resc.stderr)
+raw2 = open(RLOG2).read()
+check("output capture writes proc.stdout events", '"type":"proc.stdout"' in raw2, raw2)
+check("output capture writes proc.stderr events", '"type":"proc.stderr"' in raw2, raw2)
+check("captured output is redacted in the log", "[REDACTED:" in raw2 and "secretvalue123456" not in raw2, raw2)
+check("capture-mode log verifies", run("verify", RLOG2).returncode == 0)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

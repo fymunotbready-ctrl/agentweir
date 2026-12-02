@@ -65,7 +65,8 @@ agentweir run --policy policy.conf --log audit.jsonl --watch ./workdir -- ./agen
   of the directory before and after: `file.write` for created or modified files
   and `file.delete` for removed ones, each with size and SHA-256.
 - **Not recorded:** file *contents*. A write is a path and a hash. stdout and
-  stderr are not duplicated into the log.
+  stderr are captured separately as `proc.stdout` / `proc.stderr` (redacted,
+  chunked) while still being shown on the terminal.
 - **Not covered:** writes outside the watched directory; changes made and undone
   between the two snapshots; files above 8 MiB are reported by size only (marked
   `"large": true`); after 20 000 entries the diff is marked incomplete by a
