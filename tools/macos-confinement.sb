@@ -1,0 +1,12 @@
+;; Reference sandbox-exec profile for macOS (UNSUPPORTED, experimental).
+;; Denies outbound network except localhost. Not wired into agentweir.
+(version 1)
+(deny default)
+(allow process-exec)
+(allow process-fork)
+(allow file-read* (subpath "/"))
+(allow file-write* (subpath "/tmp") (subpath "/var/tmp"))
+(allow network-inbound)
+(allow network-outbound (remote ip "localhost:*"))
+(allow network-outbound (remote ip "127.0.0.1:*"))
+(deny network-outbound)
