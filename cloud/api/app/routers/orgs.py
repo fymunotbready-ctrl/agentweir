@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import User, Organization, OrgMember
+from app.deps import require_org_member
 from app.schemas import OrgCreate, OrgOut, OrgMemberOut
 
 router = APIRouter()
@@ -49,9 +50,7 @@ def get_org(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    org = db.get(Organization, org_id)
-    if org is None or org.id not in [m.org_id for m in user.memberships]:
-        raise HTTPException(404, "org not found")
+    org, _ = require_org_member(db, user, org_id)
     return org
 
 
@@ -61,9 +60,7 @@ def list_members(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    org = db.get(Organization, org_id)
-    if org is None or org.id not in [m.org_id for m in user.memberships]:
-        raise HTTPException(404, "org not found")
+    org, _ = require_org_member(db, user, org_id)
     out = []
     for m in org.members:
         out.append(OrgMemberOut(

@@ -67,6 +67,8 @@ def update_policy(
     policy = db.get(Policy, policy_id)
     if policy is None or policy.user_id != user.id:
         raise HTTPException(404, "policy not found")
+    if payload.org_id and payload.org_id != policy.org_id:
+        require_org_member(db, user, payload.org_id)
     policy.name = payload.name
     policy.content = payload.content
     policy.version += 1

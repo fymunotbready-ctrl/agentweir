@@ -20,6 +20,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -1324,7 +1325,11 @@ static int run_curl(const std::vector<std::string>& args) {
     _exit(127);
   }
   int status = 0;
-  if (waitpid(pid, &status, 0) < 0) { std::perror("waitpid"); return -1; }
+  while (waitpid(pid, &status, 0) < 0) {
+    if (errno == EINTR) continue;
+    std::perror("waitpid");
+    return -1;
+  }
   if (WIFEXITED(status)) return WEXITSTATUS(status);
   return -1;
 }

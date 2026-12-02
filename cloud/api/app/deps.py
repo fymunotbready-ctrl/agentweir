@@ -6,7 +6,7 @@ from app.models import Organization, OrgMember, User
 
 
 def require_org_member(db: Session, user: User, org_id: str):
-    """Return (org, member) if user is a member of org_id, else raise."""
+    """Raise 404 if org missing, 403 if user is not a member; return (org, member)."""
     org = db.get(Organization, org_id)
     if org is None:
         raise HTTPException(status_code=404, detail="org not found")
@@ -18,7 +18,3 @@ def require_org_member(db: Session, user: User, org_id: str):
     if member is None:
         raise HTTPException(status_code=403, detail="not a member of this organization")
     return org, member
-
-
-def user_org_ids(db: Session, user: User) -> set[str]:
-    return {m.org_id for m in user.memberships}
