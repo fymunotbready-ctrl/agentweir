@@ -2,7 +2,7 @@
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
-    Column, String, Text, DateTime, ForeignKey, Integer, Boolean, JSON, UniqueConstraint,
+    Column, String, Text, DateTime, ForeignKey, Integer, Boolean, JSON, UniqueConstraint, Index,
 )
 from sqlalchemy.orm import relationship
 from app.database import Base
@@ -82,6 +82,7 @@ class Session(Base):
 
 class Event(Base):
     __tablename__ = "events"
+    __table_args__ = (Index("ix_events_session_seq", "session_id", "seq"),)
 
     id = Column(String, primary_key=True, default=_uuid)
     session_id = Column(String, ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True)
