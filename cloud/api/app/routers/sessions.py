@@ -1,6 +1,7 @@
 """Session endpoints."""
 import hashlib
 import json
+from collections import defaultdict
 from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
@@ -124,7 +125,6 @@ def get_hosts(
     if session is None or session.user_id != user.id:
         raise HTTPException(404, "session not found")
 
-    from collections import defaultdict
     agg: dict[tuple, dict] = defaultdict(lambda: {"connects": 0, "blocked": 0, "allowed": 0, "bytes_in": 0, "bytes_out": 0})
     for ev in session.events:
         if ev.host is None:

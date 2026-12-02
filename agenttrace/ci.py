@@ -1,6 +1,7 @@
 """CI entrypoint: verify chain, run evals, optionally compare to baseline."""
 import argparse
 import json
+import os
 import sys
 
 from .replay import load_events, verify_chain, summary
@@ -13,7 +14,6 @@ def main(argv=None):
     ap.add_argument("log", help="audit log path")
     ap.add_argument("--binary", default="agentweir", help="agentweir binary")
     ap.add_argument("--baseline", help="baseline log for regression diff")
-    ap.add_argument("--rules", help="comma-separated rule names (default all)")
     ap.add_argument("--json", action="store_true", help="emit JSON report")
     args = ap.parse_args(argv)
 
@@ -46,7 +46,6 @@ def main(argv=None):
                 print(f"  - {c}")
 
     # GitHub Actions summary support
-    import os
     ghs = os.environ.get("GITHUB_STEP_SUMMARY")
     if ghs:
         with open(ghs, "a") as f:

@@ -20,8 +20,7 @@ def no_file_deletes(events):
 
 
 def no_large_files(events):
-    bad = [e for e in events if (e.get("data") or {}).get("large") is True
-           or '"large":true' in str(e.get("data"))]
+    bad = [e for e in events if (e.get("data") or {}).get("large") is True]
     return (len(bad) == 0, f"large files: {len(bad)}")
 
 
