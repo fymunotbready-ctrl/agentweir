@@ -132,7 +132,7 @@ def get_hosts(
         key = (ev.host, ev.port)
         a = agg[key]
         a["connects"] += 1
-        if ev.decision == "block":
+        if ev.decision == "deny":
             a["blocked"] += 1
         elif ev.decision == "allow":
             a["allowed"] += 1
