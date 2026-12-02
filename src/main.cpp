@@ -57,6 +57,7 @@ static const char* const kVersion = AGENTWEIR_VERSION;
 
 static volatile sig_atomic_t g_stop = 0;
 static volatile sig_atomic_t g_child = 0;
+static std::atomic<bool> g_child_exited{false};
 
 static void on_signal(int sig) {
   g_stop = 1;
@@ -1488,26 +1489,66 @@ static void capture_stream(int fd, int mirror_fd, AuditLog& log, const std::stri
     } catch (...) {
     }
   };
+  // A grandchild may inherit this pipe's write end and outlive the direct
+  // child, in which case read() would never return 0 (EOF). Poll with a short
+  // timeout and stop once the direct child has exited and no more data is
+  // available, so the capture thread (and the run) always completes.
+  const int saved_flags = ::fcntl(fd, F_GETFL, 0);
+  if (saved_flags >= 0) ::fcntl(fd, F_SETFL, saved_flags | O_NONBLOCK);
   for (;;) {
-    const ssize_t n = ::read(fd, buf, sizeof buf);
-    if (n < 0) {
+    pollfd pfd;
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    const int pr = ::poll(&pfd, 1, 100);
+    if (pr < 0) {
       if (errno == EINTR) continue;
       break;
     }
-    if (n == 0) break;
-    size_t off = 0;
-    while (off < static_cast<size_t>(n)) {
-      const ssize_t w = ::write(mirror_fd, buf + off, static_cast<size_t>(n) - off);
-      if (w < 0) {
-        if (errno == EINTR) continue;
-        break;
+    if (pr == 0) {
+      // No data right now. If the direct child is gone, stop waiting for a
+      // grandchild that may never close the pipe.
+      if (g_child_exited.load()) break;
+      continue;
+    }
+    if (pfd.revents & (POLLHUP | POLLERR)) {
+      // Drain any remaining buffered bytes, then stop.
+      for (;;) {
+        const ssize_t n = ::read(fd, buf, sizeof buf);
+        if (n <= 0) break;
+        if (mirror_fd >= 0) {
+          size_t off = 0;
+          while (off < static_cast<size_t>(n)) {
+            const ssize_t w = ::write(mirror_fd, buf + off, static_cast<size_t>(n) - off);
+            if (w < 0) { if (errno == EINTR) continue; break; }
+            off += static_cast<size_t>(w);
+          }
+        }
+        acc.append(buf, static_cast<size_t>(n));
+        while (acc.size() >= 2048) flush();
       }
-      off += static_cast<size_t>(w);
+      break;
+    }
+    if (!(pfd.revents & POLLIN)) continue;
+    const ssize_t n = ::read(fd, buf, sizeof buf);
+    if (n < 0) {
+      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
+      break;
+    }
+    if (n == 0) break;
+    if (mirror_fd >= 0) {
+      size_t off = 0;
+      while (off < static_cast<size_t>(n)) {
+        const ssize_t w = ::write(mirror_fd, buf + off, static_cast<size_t>(n) - off);
+        if (w < 0) { if (errno == EINTR) continue; break; }
+        off += static_cast<size_t>(w);
+      }
     }
     acc.append(buf, static_cast<size_t>(n));
     while (acc.size() >= 2048) flush();
   }
   while (!acc.empty()) flush();
+  if (saved_flags >= 0) ::fcntl(fd, F_SETFL, saved_flags);
   ::close(fd);
 }
 
@@ -1613,6 +1654,10 @@ static int cmd_serve(const Opts& o, bool run_mode) {
     const bool capture = (::pipe(out_pipe) == 0 && ::pipe(err_pipe) == 0);
     const int orig_out = capture ? ::dup(STDOUT_FILENO) : -1;
     const int orig_err = capture ? ::dup(STDERR_FILENO) : -1;
+    // Keep these out of the command and any grandchild it forks (see
+    // sandbox_init): they are capture_stream's mirror targets only.
+    if (orig_out >= 0) ::fcntl(orig_out, F_SETFD, FD_CLOEXEC);
+    if (orig_err >= 0) ::fcntl(orig_err, F_SETFD, FD_CLOEXEC);
     std::thread srv([&] { accept_loop(S, lfd.get(), stop); });
     const pid_t pid = fork();
     if (pid == 0) {
@@ -1634,6 +1679,7 @@ static int cmd_serve(const Opts& o, bool run_mode) {
       std::cerr << "error: fork failed\n";
       exit_code = 2;
     } else {
+      g_child_exited.store(false);
       g_child = pid;
       std::thread cap_out, cap_err;
       if (capture) {
@@ -1648,6 +1694,7 @@ static int cmd_serve(const Opts& o, bool run_mode) {
       while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
       }
       g_child = 0;
+      g_child_exited.store(true);
       exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
       if (capture) {
         if (cap_out.joinable()) cap_out.join();

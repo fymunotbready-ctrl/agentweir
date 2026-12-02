@@ -300,6 +300,24 @@ check("output capture writes proc.stderr events", '"type":"proc.stderr"' in raw2
 check("captured output is redacted in the log", "[REDACTED:" in raw2 and "secretvalue123456" not in raw2, raw2)
 check("capture-mode log verifies", run("verify", RLOG2).returncode == 0)
 
+# non-confined run: a grandchild holding the pipe write end must not stall
+GCLOG_NC = os.path.join(TMP, "grandchild-nc.jsonl")
+t0 = time.time()
+try:
+    resgc_nc = subprocess.run([BIN, "run", "--policy", RPOL, "--log", GCLOG_NC, "--",
+                               "sh", "-c", "echo parent-line; (sleep 60; echo late) &"],
+                              capture_output=True, text=True,
+                              env=dict(os.environ, ASAN_OPTIONS="detect_leaks=0"), timeout=10)
+    elapsed_nc = time.time() - t0
+    check("non-confined run with a long-lived grandchild returns promptly",
+          resgc_nc.returncode == 0 and elapsed_nc < 5,
+          "rc=%s elapsed=%.2f" % (resgc_nc.returncode, elapsed_nc))
+    check("non-confined grandchild run captures the parent output",
+          "parent-line" in resgc_nc.stdout, resgc_nc.stdout + resgc_nc.stderr)
+    check("non-confined grandchild run chain verifies", run("verify", GCLOG_NC).returncode == 0)
+except subprocess.TimeoutExpired:
+    check("non-confined run with a long-lived grandchild returns promptly", False, "timed out after 10s")
+
 # hall monitor daemon: tails a log and flags newly appended records
 DLOG = os.path.join(TMP, "daemon.jsonl")
 open(DLOG, "w").close()
