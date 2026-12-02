@@ -157,6 +157,8 @@ async def upload_log(
 ):
     """Upload a JSONL audit log produced by agentweir."""
     raw = await file.read()
+    if len(raw) > 25 * 1024 * 1024:
+        raise HTTPException(413, "upload too large (max 25 MiB)")
     text = raw.decode("utf-8", errors="replace")
     lines = [ln for ln in text.splitlines() if ln.strip()]
     events_data: list[dict] = []
@@ -168,6 +170,8 @@ async def upload_log(
 
     if not events_data:
         raise HTTPException(400, "no valid JSONL events found")
+    if len(events_data) > 100000:
+        raise HTTPException(413, "too many events (max 100000)")
 
     if org_id:
         require_org_member(db, user, org_id)
