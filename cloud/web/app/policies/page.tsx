@@ -39,23 +39,31 @@ export default function PoliciesPage() {
   };
 
   return (
-    <main style={{ padding: 40, maxWidth: 960, margin: "0 auto" }}>
+    <div className="container">
+      <div className="nav" style={{ margin: "-32px -24px 24px", borderRadius: 0 }}>
+        <span className="brand">AgentWeir Cloud</span>
+        <a href="/dashboard">Dashboard</a>
+        <a href="/policies">Policies</a>
+      </div>
       <h1>Policies</h1>
-      {error && <p style={{ color: "red" }}>{error}</p>}
-      <section style={{ marginBottom: 24 }}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="name" style={{ marginRight: 8 }} />
-        <button onClick={create}>Create</button>
-        <textarea value={content} onChange={(e) => setContent(e.target.value)} rows={6} style={{ width: "100%", marginTop: 8, fontFamily: "monospace" }} />
-      </section>
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {policies.map((p: any) => (
-          <li key={p.id} style={{ border: "1px solid #ddd", borderRadius: 8, padding: 16, marginBottom: 12 }}>
-            <strong>{p.name}</strong> v{p.version}
-            <button onClick={() => remove(p.id)} style={{ marginLeft: 12 }}>Delete</button>
-            <pre style={{ background: "#f5f5f5", padding: 8, marginTop: 8, overflow: "auto" }}>{p.content}</pre>
-          </li>
-        ))}
-      </ul>
-    </main>
+      <p className="muted">Manage egress policies for your agents.</p>
+      {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
+      <div className="card">
+        <h2>New policy</h2>
+        <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="name" style={{ marginBottom: 8 }} />
+        <textarea className="textarea" value={content} onChange={(e) => setContent(e.target.value)} rows={6} />
+        <div style={{ marginTop: 10 }}><button className="btn" onClick={create}>Create</button></div>
+      </div>
+      {policies.map((p: any) => (
+        <div className="card" key={p.id}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <strong>{p.name}</strong>
+            <span className="muted">v{p.version}</span>
+            <button className="btn danger" onClick={() => remove(p.id)}>Delete</button>
+          </div>
+          <pre style={{ background: "var(--panel-2)", padding: 12, borderRadius: 8, marginTop: 10, overflow: "auto" }}>{p.content}</pre>
+        </div>
+      ))}
+    </div>
   );
 }

@@ -423,7 +423,7 @@ static int usage() {
                "  agentweir checkpoint LOGFILE [--key FILE]  sign the chain as it is now\n"
                "  agentweir redact [--check]           filter secrets from stdin\n"
                "  agentweir report LOGFILE            what the program connected to\n"
-               "  agentweir hall   LOGFILE            supervisory scan: flags risky events\n"
+               "  agentweir hall   LOGFILE [--follow] [--interval MS]  scan, or follow as a daemon\n"
                "  agentweir push   --log FILE [--api URL] [--token T] [--name N] [--agent A] [--org ID]\n"
                "  agentweir pull   --session ID [--api URL] [--token T] [--out FILE]\n"
                "  agentweir suggest LOGFILE           draft a policy from what was observed\n"
@@ -650,6 +650,57 @@ static int cmd_hall(const std::string& path) {
   flag("large files (>8MiB, size only)", large);
   std::printf("\nTotal flags: %d\n", flags);
   return flags > 0 ? 1 : 0;
+}
+
+static int cmd_hall_follow(const std::string& path, int interval_ms) {
+  struct sigaction sa;
+  std::memset(&sa, 0, sizeof sa);
+  sa.sa_handler = on_signal;
+  sigaction(SIGINT, &sa, nullptr);
+  sigaction(SIGTERM, &sa, nullptr);
+  std::fprintf(stderr, "agentweir: hall daemon watching %s (Ctrl-C to stop)\n", path.c_str());
+  long offset = 0;
+  struct stat st0;
+  if (::stat(path.c_str(), &st0) == 0) offset = st0.st_size;  // start at tail
+  std::string leftover;
+  while (!g_stop) {
+    struct stat st;
+    if (::stat(path.c_str(), &st) != 0) {
+      usleep(static_cast<useconds_t>(interval_ms) * 1000);
+      continue;
+    }
+    if (st.st_size < offset) {
+      offset = 0;
+      leftover.clear();
+    }
+    if (st.st_size > offset) {
+      std::ifstream in(path.c_str(), std::ios::binary);
+      in.seekg(offset);
+      std::string chunk((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+      offset += static_cast<long>(chunk.size());
+      leftover += chunk;
+      size_t pos = 0;
+      while ((pos = leftover.find('\n')) != std::string::npos) {
+        std::string line = leftover.substr(0, pos);
+        leftover.erase(0, pos + 1);
+        if (line.empty()) continue;
+        const std::string t = field_str(line, "type");
+        const std::string d = field_str(line, "decision");
+        const char* why = nullptr;
+        if (t == "net.connect" && d == "deny") why = "blocked network connection";
+        else if (t == "tool.call" && d == "deny") why = "denied tool call";
+        else if (t == "file.delete") why = "file deletion";
+        else if (field_str(line, "layer") == "emit") why = "self-reported (best_effort) record";
+        else if (line.find("\"large\":true") != std::string::npos) why = "large file";
+        if (why) {
+          std::printf("FLAG: %s (seq=%ld)\n", why, field_num(line, "seq"));
+          std::fflush(stdout);
+        }
+      }
+    }
+    usleep(static_cast<useconds_t>(interval_ms) * 1000);
+  }
+  return 0;
 }
 
 static int cmd_suggest(const std::string& path) {
@@ -932,12 +983,49 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
     if (n <= 0) _exit(3);
     got += static_cast<size_t>(n);
   }
+  // Capture the command's stdout/stderr into the audit chain while still
+  // letting the user see them, mirroring the non-confined run path.
+  int out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1};
+  const bool capture = (::pipe(out_pipe) == 0 && ::pipe(err_pipe) == 0);
+  int mirror_out = -1, mirror_err = -1;
+  if (capture) {
+    mirror_out = ::dup(STDOUT_FILENO);
+    mirror_err = ::dup(STDERR_FILENO);
+  }
+  const char* lp = std::getenv("AGENTWEIR_LOG");
+  std::string cap_log_path = lp ? lp : "";
+  const char* sp = std::getenv("AGENTWEIR_SESSION");
+  std::string cap_session = sp ? sp : "confined";
+  const char* ap = std::getenv("AGENTWEIR_AGENT");
+  std::string cap_agent = ap ? ap : "unknown";
+  size_t cap_rotate = 64u << 20;
+  int cap_keep = 5;
+  if (const char* r = std::getenv("AGENTWEIR_ROTATE_BYTES")) cap_rotate = std::strtoull(r, nullptr, 10);
+  if (const char* k = std::getenv("AGENTWEIR_KEEP")) cap_keep = std::atoi(k);
+  if (cap_keep < 1) cap_keep = 1;
+  std::unique_ptr<AuditLog> cap_log;
+  if (capture && !cap_log_path.empty()) {
+    try {
+      cap_log.reset(new AuditLog(cap_log_path, cap_rotate, cap_keep));
+    } catch (...) {
+      cap_log.reset();
+    }
+  }
+
   std::vector<char*> argv;
   for (const auto& s : args) argv.push_back(const_cast<char*>(s.c_str()));
   argv.push_back(nullptr);
   signal(SIGPIPE, SIG_DFL);
   const pid_t cmd = ::fork();
   if (cmd == 0) {
+    if (capture) {
+      ::close(out_pipe[0]);
+      ::close(err_pipe[0]);
+      ::dup2(out_pipe[1], STDOUT_FILENO);
+      ::dup2(err_pipe[1], STDERR_FILENO);
+      ::close(out_pipe[1]);
+      ::close(err_pipe[1]);
+    }
     execvp(argv[0], argv.data());
     write_plain(2, "agentweir: cannot run command\n");
     _exit(127);
@@ -946,34 +1034,153 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
     write_plain(2, "agentweir: fork failed inside the sandbox\n");
     _exit(3);
   }
+  if (capture) {
+    ::close(out_pipe[1]);
+    ::close(err_pipe[1]);
+    out_pipe[1] = -1;
+    err_pipe[1] = -1;
+  }
+
+  auto mirror_write = [](int fd, const char* buf, size_t n) {
+    size_t off = 0;
+    while (off < n) {
+      const ssize_t w = ::write(fd, buf + off, n - off);
+      if (w < 0) {
+        if (errno == EINTR) continue;
+        break;
+      }
+      off += static_cast<size_t>(w);
+    }
+  };
+  auto record_one = [&](const std::string& stream_name, const std::string& chunk) {
+    if (!cap_log || chunk.empty()) return;
+    const std::string type = std::string("proc.") + (stream_name == "stdout" ? "stdout" : "stderr");
+    Event e;
+    e.type = type;
+    e.layer = "proc";
+    e.confidence = "observed";
+    e.decision = "observed";
+    e.session = cap_session;
+    e.agent = cap_agent;
+    e.reason = stream_name + " captured from the command";
+    e.data = "{\"stream\":\"" + stream_name + "\",\"chunk\":" + q(chunk, 2048) +
+             ",\"bytes\":" + std::to_string(chunk.size()) + "}";
+    try {
+      cap_log->record(e);
+    } catch (...) {
+    }
+  };
+
+  std::string acc_out, acc_err;
+  bool out_closed = !capture, err_closed = !capture;
+
+  auto drain_pipe = [&](int fd, std::string& acc, const std::string& stream_name, int mirror) {
+    char buf[4096];
+    for (;;) {
+      const ssize_t n = ::read(fd, buf, sizeof buf);
+      if (n < 0) {
+        if (errno == EINTR) continue;
+        break;
+      }
+      if (n == 0) break;
+      mirror_write(mirror, buf, static_cast<size_t>(n));
+      acc.append(buf, static_cast<size_t>(n));
+      while (acc.size() >= 2048) {
+        record_one(stream_name, acc.substr(0, 2048));
+        acc.erase(0, 2048);
+      }
+    }
+    while (!acc.empty()) {
+      const size_t k = std::min(acc.size(), static_cast<size_t>(2048));
+      record_one(stream_name, acc.substr(0, k));
+      acc.erase(0, k);
+    }
+  };
+
   g_child = cmd;
   for (;;) {
-    pollfd p[2] = {{lfd.get(), POLLIN, 0}, {ctl, POLLIN, 0}};
-    const int pr = poll(p, 2, 200);
+    pollfd pfds[4];
+    pfds[0] = {lfd.get(), POLLIN, 0};
+    pfds[1] = {ctl, POLLIN, 0};
+    pfds[2] = {(!out_closed && capture) ? out_pipe[0] : -1, POLLIN, 0};
+    pfds[3] = {(!err_closed && capture) ? err_pipe[0] : -1, POLLIN, 0};
+    const int pr = poll(pfds, 4, 200);
     if (pr < 0 && errno != EINTR) break;
-    if (pr > 0 && (p[1].revents & (POLLIN | POLLHUP | POLLERR))) {
+    if (pr > 0 && (pfds[1].revents & (POLLIN | POLLHUP | POLLERR))) {
       // The proxy side closed: there is no network left to relay to.
       char b;
       const ssize_t n = ::recv(ctl, &b, 1, MSG_DONTWAIT);
       if (n <= 0) kill(cmd, SIGTERM);
     }
-    if (pr > 0 && (p[0].revents & POLLIN)) {
+    if (pr > 0 && (pfds[0].revents & POLLIN)) {
       const int c = ::accept(lfd.get(), nullptr, nullptr);
       if (c >= 0) {
         if (!send_fd(ctl, c)) kill(cmd, SIGTERM);
         ::close(c);
       }
     }
+    if (capture && !out_closed && (pfds[2].revents & (POLLIN | POLLHUP | POLLERR))) {
+      char buf[4096];
+      const ssize_t n = ::read(out_pipe[0], buf, sizeof buf);
+      if (n > 0) {
+        mirror_write(mirror_out, buf, static_cast<size_t>(n));
+        acc_out.append(buf, static_cast<size_t>(n));
+        while (acc_out.size() >= 2048) {
+          record_one("stdout", acc_out.substr(0, 2048));
+          acc_out.erase(0, 2048);
+        }
+      } else {
+        out_closed = true;
+        while (!acc_out.empty()) {
+          const size_t k = std::min(acc_out.size(), static_cast<size_t>(2048));
+          record_one("stdout", acc_out.substr(0, k));
+          acc_out.erase(0, k);
+        }
+        if (out_pipe[0] >= 0) { ::close(out_pipe[0]); out_pipe[0] = -1; }
+      }
+    }
+    if (capture && !err_closed && (pfds[3].revents & (POLLIN | POLLHUP | POLLERR))) {
+      char buf[4096];
+      const ssize_t n = ::read(err_pipe[0], buf, sizeof buf);
+      if (n > 0) {
+        mirror_write(mirror_err, buf, static_cast<size_t>(n));
+        acc_err.append(buf, static_cast<size_t>(n));
+        while (acc_err.size() >= 2048) {
+          record_one("stderr", acc_err.substr(0, 2048));
+          acc_err.erase(0, 2048);
+        }
+      } else {
+        err_closed = true;
+        while (!acc_err.empty()) {
+          const size_t k = std::min(acc_err.size(), static_cast<size_t>(2048));
+          record_one("stderr", acc_err.substr(0, k));
+          acc_err.erase(0, k);
+        }
+        if (err_pipe[0] >= 0) { ::close(err_pipe[0]); err_pipe[0] = -1; }
+      }
+    }
     if (g_stop) kill(cmd, SIGTERM);
     int st = 0;
     if (::waitpid(cmd, &st, WNOHANG) == cmd) {
       const int code = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+      // Drain any remaining output before reporting exit.
+      if (capture && !out_closed && out_pipe[0] >= 0) drain_pipe(out_pipe[0], acc_out, "stdout", mirror_out);
+      if (capture && !err_closed && err_pipe[0] >= 0) drain_pipe(err_pipe[0], acc_err, "stderr", mirror_err);
+      out_closed = err_closed = true;
       write_plain(ctl, "EXIT " + std::to_string(code) + "\n");
+      if (mirror_out >= 0) ::close(mirror_out);
+      if (mirror_err >= 0) ::close(mirror_err);
       _exit(code);
     }
   }
   int st = 0;
   waitpid(cmd, &st, 0);
+  if (capture) {
+    if (!out_closed && out_pipe[0] >= 0) drain_pipe(out_pipe[0], acc_out, "stdout", mirror_out);
+    if (!err_closed && err_pipe[0] >= 0) drain_pipe(err_pipe[0], acc_err, "stderr", mirror_err);
+  }
+  if (mirror_out >= 0) ::close(mirror_out);
+  if (mirror_err >= 0) ::close(mirror_err);
   _exit(WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st));
 }
 #endif  // __linux__
@@ -1128,6 +1335,8 @@ static void export_run_env(const Opts& o, const std::string& session, const std:
   setenv("AGENTWEIR_LOG", o.log.c_str(), 1);
   setenv("AGENTWEIR_SESSION", session.c_str(), 1);
   setenv("AGENTWEIR_AGENT", agent.c_str(), 1);
+  setenv("AGENTWEIR_ROTATE_BYTES", std::to_string(o.rotate_bytes).c_str(), 1);
+  setenv("AGENTWEIR_KEEP", std::to_string(o.keep).c_str(), 1);
 #ifdef __linux__
   // The SDKs find the binary with AGENTWEIR_BIN; point them at the copy that
   // set this up, even when it is not on PATH.
@@ -1554,7 +1763,21 @@ int main(int argc, char** argv) {
       return cmd_redact(check);
     }
     if (cmd == "report") return argc == 3 ? cmd_report(argv[2]) : usage();
-    if (cmd == "hall") return argc == 3 ? cmd_hall(argv[2]) : usage();
+    if (cmd == "hall") {
+      bool follow = false;
+      int interval = 1000;
+      std::string path;
+      for (int i = 2; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--follow" || a == "--daemon" || a == "-f") { follow = true; continue; }
+        if (a == "--interval" && i + 1 < argc) { interval = std::atoi(argv[++i]); if (interval < 50) interval = 50; continue; }
+        if (path.empty() && a.rfind("--", 0) != 0) { path = a; continue; }
+        std::cerr << "error: unknown option " << a << "\n";
+        return 2;
+      }
+      if (path.empty()) return usage();
+      return follow ? cmd_hall_follow(path, interval) : cmd_hall(path);
+    }
     if (cmd == "push") return cmd_push(argc, argv);
     if (cmd == "pull") return cmd_pull(argc, argv);
     if (cmd == "suggest") return argc == 3 ? cmd_suggest(argv[2]) : usage();
