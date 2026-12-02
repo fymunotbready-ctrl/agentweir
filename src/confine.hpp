@@ -35,7 +35,7 @@ namespace aw {
 // True when this build can attempt kernel confinement at all. It says nothing
 // about whether the running kernel permits it; enter_network_namespace() does.
 inline bool confine_build_supported() {
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
   return true;
 #else
   return false;

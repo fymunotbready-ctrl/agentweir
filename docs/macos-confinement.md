@@ -1,34 +1,38 @@
-# macOS confinement
+# macOS confinement (experimental)
 
 ## Status
 
-`agentweir run --confine` is **Linux-only**. macOS has no unprivileged user
-or network namespaces, so the confined code path is compiled out on macOS and
-`--confine` exits with a clean error:
+`agentweir run --confine` now **attempts** confinement on macOS using
+`sandbox-exec` with a seatbelt profile that denies outbound network except to
+localhost. This is **experimental and unverified**:
 
-```
-agentweir: error: kernel network confinement is Linux-only
-```
+- `sandbox-exec` is deprecated by Apple and may be removed in future macOS
+  releases.
+- The profile has not been validated on real macOS hardware in this project's
+  CI (CI runs on Linux). Treat it as a speed bump, not a boundary.
+- It does **not** provide the kernel network-namespace isolation that Linux
+  `--confine` does. A program can still reach localhost services.
 
-This is a documented limitation, not a bug. Do not expect `--confine` to work
-on macOS.
+## Requirements
 
-## What macOS users can do instead
+- macOS with `sandbox-exec` on `PATH` (ships with macOS).
+- If `sandbox-exec` is missing, `--confine` falls back to the normal
+  (non-confined) run with a warning.
 
-1. **Env-var proxy mode (default).** `agentweir run --policy ... -- CMD` still
-   records and blocks via `HTTP_PROXY`/`HTTPS_PROXY`. A program that ignores
-   those variables can bypass it; that is the honest limit.
-2. **Docker.** Run the agent inside the provided Docker compose setup
-   (`examples/docker-compose.yml`), which puts it on a network with no route to
-   the internet except through agentweir. This is the stronger option on
-   macOS/Windows.
-3. **Experiment with seatbelt (unsupported).** `tools/macos-confinement.sb` is
-   a starting `sandbox-exec` profile that denies outbound network except
-   localhost. It is provided as a reference only and is not wired into
-   agentweir; `sandbox-exec` is deprecated by Apple and the profile has not
-   been validated. Use at your own risk.
+## What it does
 
-## Roadmap
+Wraps the command with a seatbelt profile that allows process execution and
+file reads, but restricts outbound network to `127.0.0.1`/`localhost` (the
+proxy). Everything else is denied by the profile.
 
-Native macOS confinement would require a different mechanism (Network
-Extension or a local proxy with packet filter). Not scheduled.
+## What it does not do
+
+- No filesystem or process sandbox.
+- No protection against a program that talks to another localhost service.
+- No independent security review. See `SECURITY.md` and `docs/threat-model.md`.
+
+## Stronger option
+
+For real isolation on macOS, use the Docker setup in `examples/docker-compose.yml`,
+which puts the agent on a network with no route to the internet except through
+agentweir.

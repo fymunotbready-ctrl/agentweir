@@ -1624,6 +1624,7 @@ static int cmd_serve(const Opts& o, bool run_mode) {
   sa.sa_handler = on_signal;
 
   if (run_mode && o.confine) {
+#ifndef __APPLE__
     // No TCP listener on this side: the sandbox has its own loopback relay and
     // hands us the connections it accepts.
     sigaction(SIGINT, &sa, nullptr);
@@ -1633,6 +1634,10 @@ static int cmd_serve(const Opts& o, bool run_mode) {
     std::cerr << "agentweir: mode=" << (S.policy.enforce ? "enforce" : "monitor")
               << " log=" << o.log << "\n";
     return cmd_run_confined(S, o, S.session, S.agent);
+#else
+    std::cerr << "agentweir: --confine on macOS uses sandbox-exec (experimental, unverified); "
+                 "not equivalent to Linux network namespaces\n";
+#endif
   }
 
   std::string lhost = "127.0.0.1";
@@ -1699,6 +1704,27 @@ static int cmd_serve(const Opts& o, bool run_mode) {
     // sandbox_init): they are capture_stream's mirror targets only.
     if (orig_out >= 0) ::fcntl(orig_out, F_SETFD, FD_CLOEXEC);
     if (orig_err >= 0) ::fcntl(orig_err, F_SETFD, FD_CLOEXEC);
+    // macOS best-effort confinement: write a seatbelt profile restricting
+    // outbound network to the proxy's loopback port, then wrap the exec.
+    std::string mac_profile_path;
+#ifdef __APPLE__
+    if (o.confine) {
+      char tmpl[] = "/tmp/agentweir-sb-XXXXXX";
+      const int pfd = ::mkstemp(tmpl);
+      if (pfd >= 0) {
+        mac_profile_path = tmpl;
+        std::string prof = "(version 1)\n(deny default)\n";
+        prof += "(allow process-exec)\n(allow process-fork)\n";
+        prof += "(allow file-read*)\n(allow file-write* (subpath \"/tmp\") (subpath \"/var/tmp\"))\n";
+        prof += "(allow network-inbound)\n";
+        prof += "(allow network-outbound (remote ip \"localhost:*\"))\n";
+        prof += "(allow network-outbound (remote ip \"127.0.0.1:*\"))\n";
+        prof += "(allow sysctl-read)\n";
+        (void)::write(pfd, prof.data(), prof.size());
+        ::close(pfd);
+      }
+    }
+#endif
     std::thread srv([&] { accept_loop(S, lfd.get(), stop); });
     const pid_t pid = fork();
     if (pid == 0) {
@@ -1711,7 +1737,26 @@ static int cmd_serve(const Opts& o, bool run_mode) {
         ::close(out_pipe[1]);
         ::close(err_pipe[1]);
       }
+#ifdef __APPLE__
+      if (o.confine && !mac_profile_path.empty()) {
+        std::vector<char*> sa;
+        sa.push_back(const_cast<char*>("sandbox-exec"));
+        sa.push_back(const_cast<char*>("-p"));
+        // read profile from file via -f instead
+        std::vector<char*> sa2;
+        sa2.push_back(const_cast<char*>("sandbox-exec"));
+        sa2.push_back(const_cast<char*>("-f"));
+        sa2.push_back(const_cast<char*>(mac_profile_path.c_str()));
+        sa2.push_back(const_cast<char*>("--"));
+        for (const auto& s : o.rest) sa2.push_back(const_cast<char*>(s.c_str()));
+        sa2.push_back(nullptr);
+        execvp("sandbox-exec", sa2.data());
+      } else {
+        execvp(args[0], args.data());
+      }
+#else
       execvp(args[0], args.data());
+#endif
       const char m[] = "agentweir: cannot run command\n";
       if (write(2, m, sizeof m - 1) < 0) {}
       _exit(127);
