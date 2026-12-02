@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import User, Organization, Policy
+from app.deps import require_org_member
 from app.schemas import PolicyCreate, PolicyOut
 
 router = APIRouter()
@@ -17,9 +18,7 @@ def create_policy(
     db: Session = Depends(get_db),
 ):
     if payload.org_id:
-        org = db.get(Organization, payload.org_id)
-        if org is None:
-            raise HTTPException(404, "org not found")
+        require_org_member(db, user, payload.org_id)
     policy = Policy(
         user_id=user.id,
         org_id=payload.org_id,
@@ -38,6 +37,8 @@ def list_policies(
     db: Session = Depends(get_db),
     org_id: str | None = None,
 ):
+    if org_id:
+        require_org_member(db, user, org_id)
     q = db.query(Policy).filter(Policy.user_id == user.id)
     if org_id:
         q = q.filter(Policy.org_id == org_id)

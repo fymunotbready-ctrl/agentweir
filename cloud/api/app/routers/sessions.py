@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import User, Session as SessionModel, Event, Organization
+from app.deps import require_org_member
 from app.schemas import SessionCreate, SessionOut, EventOut, LogUploadResult, HostSummary
 
 router = APIRouter()
@@ -49,9 +50,7 @@ def create_session(
 ):
     org_id = payload.org_id
     if org_id:
-        org = db.get(Organization, org_id)
-        if org is None:
-            raise HTTPException(404, "org not found")
+        require_org_member(db, user, org_id)
     session = SessionModel(
         user_id=user.id,
         org_id=org_id,
@@ -74,6 +73,8 @@ def list_sessions(
     org_id: Optional[str] = None,
     limit: int = 50,
 ):
+    if org_id:
+        require_org_member(db, user, org_id)
     q = db.query(SessionModel).filter(SessionModel.user_id == user.id)
     if org_id:
         q = q.filter(SessionModel.org_id == org_id)
@@ -168,6 +169,8 @@ async def upload_log(
     if not events_data:
         raise HTTPException(400, "no valid JSONL events found")
 
+    if org_id:
+        require_org_member(db, user, org_id)
     # Create session
     session = SessionModel(
         user_id=user.id,

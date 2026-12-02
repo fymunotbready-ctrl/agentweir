@@ -1309,6 +1309,26 @@ static std::string env_or(const char* name, const std::string& fallback) {
   return (v && *v) ? std::string(v) : fallback;
 }
 
+// Run curl with an explicit argv vector (no shell) so user-supplied values
+// (tokens, paths, org ids, ...) can never be interpreted by a shell.
+static int run_curl(const std::vector<std::string>& args) {
+  std::vector<char*> argv;
+  argv.push_back(const_cast<char*>("curl"));
+  for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+  argv.push_back(nullptr);
+  pid_t pid = fork();
+  if (pid < 0) { std::perror("fork"); return -1; }
+  if (pid == 0) {
+    execvp("curl", argv.data());
+    std::perror("execvp curl");
+    _exit(127);
+  }
+  int status = 0;
+  if (waitpid(pid, &status, 0) < 0) { std::perror("waitpid"); return -1; }
+  if (WIFEXITED(status)) return WEXITSTATUS(status);
+  return -1;
+}
+
 static int cmd_push(int argc, char** argv) {
   std::string log_path, api, token, name, agent, org;
   for (int i = 2; i < argc; ++i) {
@@ -1328,14 +1348,16 @@ static int cmd_push(int argc, char** argv) {
   if (token.empty()) { std::cerr << "error: no token (set AGENTWEIR_TOKEN or --token)\n"; return 2; }
   if (name.empty()) name = log_path;
 
-  std::string cmd = "curl -sS -X POST";
-  cmd += " -H \"Authorization: Bearer " + token + "\"";
-  cmd += " -F \"file=@" + log_path + "\"";
-  cmd += " -F \"name=" + name + "\"";
-  if (!agent.empty()) cmd += " -F \"agent=" + agent + "\"";
-  if (!org.empty()) cmd += " -F \"org_id=" + org + "\"";
-  cmd += " \"" + api + "/api/v1/sessions/upload\"";
-  int rc = std::system(cmd.c_str());
+  std::vector<std::string> args;
+  args.push_back("-sS");
+  args.push_back("-X"); args.push_back("POST");
+  args.push_back("-H"); args.push_back("Authorization: Bearer " + token);
+  args.push_back("-F"); args.push_back("file=@" + log_path);
+  args.push_back("-F"); args.push_back("name=" + name);
+  if (!agent.empty()) { args.push_back("-F"); args.push_back("agent=" + agent); }
+  if (!org.empty()) { args.push_back("-F"); args.push_back("org_id=" + org); }
+  args.push_back(api + "/api/v1/sessions/upload");
+  int rc = run_curl(args);
   return rc == 0 ? 0 : 2;
 }
 
@@ -1355,11 +1377,12 @@ static int cmd_pull(int argc, char** argv) {
   if (token.empty()) token = env_or("AGENTWEIR_TOKEN", "");
   if (token.empty()) { std::cerr << "error: no token (set AGENTWEIR_TOKEN or --token)\n"; return 2; }
 
-  std::string cmd = "curl -sS";
-  cmd += " -H \"Authorization: Bearer " + token + "\"";
-  cmd += " \"" + api + "/api/v1/sessions/" + session_id + "/events?limit=100000\"";
-  if (!out_path.empty()) cmd += " -o \"" + out_path + "\"";
-  int rc = std::system(cmd.c_str());
+  std::vector<std::string> args;
+  args.push_back("-sS");
+  args.push_back("-H"); args.push_back("Authorization: Bearer " + token);
+  if (!out_path.empty()) { args.push_back("-o"); args.push_back(out_path); }
+  args.push_back(api + "/api/v1/sessions/" + session_id + "/events?limit=100000");
+  int rc = run_curl(args);
   return rc == 0 ? 0 : 2;
 }
 
