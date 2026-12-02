@@ -14,7 +14,7 @@ to reach the proxy and obey the policy, and the confinement is shown to be in
 the log. This does not test macOS, other kernels, or anything about filesystem
 or process isolation, which `--confine` explicitly does not provide.
 """
-import hashlib, json, os, socket, subprocess, sys, tempfile, threading
+import hashlib, json, os, socket, subprocess, sys, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 BIN = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "./agentweir")
@@ -364,6 +364,27 @@ rawcap = open(CAPLOG).read()
 check("confined captured output is redacted in the log",
       "[REDACTED:" in rawcap and "secretvalue123456" not in rawcap, rawcap)
 check("confined capture log verifies", run("verify", CAPLOG).returncode == 0)
+
+# 9. a grandchild that keeps the pipe write end open must not stall the run
+GCLOG = os.path.join(TMP, "confine-grandchild.jsonl")
+t0 = time.time()
+try:
+    resgc = subprocess.run([BIN, "run", "--confine", "--policy", ALLOW, "--log", GCLOG,
+                            "--agent", "confined", "--", "sh", "-c",
+                            "echo parent-line; (sleep 60; echo late) &"],
+                           capture_output=True, text=True, env=ENV, timeout=10)
+    elapsed = time.time() - t0
+    gc_recs = lines(GCLOG)
+    check("confined run with a long-lived grandchild returns promptly",
+          resgc.returncode == 0 and elapsed < 5,
+          "rc=%s elapsed=%.2f" % (resgc.returncode, elapsed))
+    check("confined grandchild run captures the parent output",
+          "parent-line" in resgc.stdout or
+          any("parent-line" in r.get("data", "") for r in gc_recs),
+          resgc.stdout + resgc.stderr)
+    check("confined grandchild run chain verifies", run("verify", GCLOG).returncode == 0)
+except subprocess.TimeoutExpired:
+    check("confined run with a long-lived grandchild returns promptly", False, "timed out after 10s")
 
 print("\n%d passed, %d failed, %d skipped" % (passed, failed, skipped))
 sys.exit(1 if failed else 0)

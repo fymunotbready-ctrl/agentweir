@@ -19,6 +19,8 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <poll.h>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -991,6 +993,12 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
   if (capture) {
     mirror_out = ::dup(STDOUT_FILENO);
     mirror_err = ::dup(STDERR_FILENO);
+    // Keep these descriptors out of the confined command (and any grandchild it
+    // forks): they are only for sandbox_init's own mirroring. Without this, a
+    // grandchild inherits the write end of the outer stdout/stderr pipe and the
+    // caller's read of that pipe never sees EOF.
+    if (mirror_out >= 0) ::fcntl(mirror_out, F_SETFD, FD_CLOEXEC);
+    if (mirror_err >= 0) ::fcntl(mirror_err, F_SETFD, FD_CLOEXEC);
   }
   const char* lp = std::getenv("AGENTWEIR_LOG");
   std::string cap_log_path = lp ? lp : "";
@@ -1076,14 +1084,21 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
   bool out_closed = !capture, err_closed = !capture;
 
   auto drain_pipe = [&](int fd, std::string& acc, const std::string& stream_name, int mirror) {
+    // A grandchild may have inherited this pipe's write end and outlive the
+    // direct child, so read() would never return 0 (EOF) in that case and a
+    // blocking drain would stall until the grandchild exits. Drain only what is
+    // already buffered (non-blocking) and then stop, so the confined run always
+    // completes promptly; late grandchild output is intentionally not captured.
+    const int saved_flags = ::fcntl(fd, F_GETFL, 0);
+    if (saved_flags >= 0) ::fcntl(fd, F_SETFL, saved_flags | O_NONBLOCK);
     char buf[4096];
     for (;;) {
       const ssize_t n = ::read(fd, buf, sizeof buf);
       if (n < 0) {
         if (errno == EINTR) continue;
-        break;
+        break;  // EAGAIN/EWOULDBLOCK or real error: stop draining
       }
-      if (n == 0) break;
+      if (n == 0) break;  // EOF: all write ends closed
       mirror_write(mirror, buf, static_cast<size_t>(n));
       acc.append(buf, static_cast<size_t>(n));
       while (acc.size() >= 2048) {
@@ -1096,6 +1111,7 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
       record_one(stream_name, acc.substr(0, k));
       acc.erase(0, k);
     }
+    if (saved_flags >= 0) ::fcntl(fd, F_SETFL, saved_flags);
   };
 
   g_child = cmd;
