@@ -1042,6 +1042,7 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
   }
 
   auto mirror_write = [](int fd, const char* buf, size_t n) {
+    if (fd < 0) return;
     size_t off = 0;
     while (off < n) {
       const ssize_t w = ::write(fd, buf + off, n - off);
@@ -1121,7 +1122,11 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
     }
     if (capture && !out_closed && (pfds[2].revents & (POLLIN | POLLHUP | POLLERR))) {
       char buf[4096];
-      const ssize_t n = ::read(out_pipe[0], buf, sizeof buf);
+      ssize_t n = ::read(out_pipe[0], buf, sizeof buf);
+      if (n < 0) {
+        if (errno == EINTR) continue;
+        n = 0;  // treat a read error as end of stream
+      }
       if (n > 0) {
         mirror_write(mirror_out, buf, static_cast<size_t>(n));
         acc_out.append(buf, static_cast<size_t>(n));
@@ -1141,7 +1146,11 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
     }
     if (capture && !err_closed && (pfds[3].revents & (POLLIN | POLLHUP | POLLERR))) {
       char buf[4096];
-      const ssize_t n = ::read(err_pipe[0], buf, sizeof buf);
+      ssize_t n = ::read(err_pipe[0], buf, sizeof buf);
+      if (n < 0) {
+        if (errno == EINTR) continue;
+        n = 0;
+      }
       if (n > 0) {
         mirror_write(mirror_err, buf, static_cast<size_t>(n));
         acc_err.append(buf, static_cast<size_t>(n));

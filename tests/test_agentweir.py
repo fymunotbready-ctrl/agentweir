@@ -300,5 +300,44 @@ check("output capture writes proc.stderr events", '"type":"proc.stderr"' in raw2
 check("captured output is redacted in the log", "[REDACTED:" in raw2 and "secretvalue123456" not in raw2, raw2)
 check("capture-mode log verifies", run("verify", RLOG2).returncode == 0)
 
+# hall monitor daemon: tails a log and flags newly appended records
+DLOG = os.path.join(TMP, "daemon.jsonl")
+open(DLOG, "w").close()
+env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0")
+proc = subprocess.Popen([BIN, "hall", DLOG, "--follow", "--interval", "50"],
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+time.sleep(0.3)
+with open(DLOG, "a") as f:
+    f.write('{"type":"net.connect","decision":"deny","seq":42}\n')
+    f.flush()
+time.sleep(0.6)
+proc.terminate()
+try:
+    out, err = proc.communicate(timeout=5)
+except subprocess.TimeoutExpired:
+    proc.kill()
+    out, err = proc.communicate()
+check("hall daemon flags a newly appended blocked connection",
+      "FLAG: blocked network connection" in out, out + err)
+check("hall daemon reports the record's seq",
+      "(seq=42)" in out, out)
+# a clean record appended in the same session does not raise a flag
+proc2 = subprocess.Popen([BIN, "hall", DLOG, "--follow", "--interval", "50"],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+time.sleep(0.3)
+# start at tail: append a benign record
+with open(DLOG, "a") as f:
+    f.write('{"type":"net.connect","decision":"allow","seq":43}\n')
+    f.flush()
+time.sleep(0.6)
+proc2.terminate()
+try:
+    out2, err2 = proc2.communicate(timeout=5)
+except subprocess.TimeoutExpired:
+    proc2.kill()
+    out2, err2 = proc2.communicate()
+check("hall daemon stays quiet on a clean appended record",
+      "FLAG:" not in out2, out2 + err2)
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

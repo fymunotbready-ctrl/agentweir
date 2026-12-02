@@ -348,5 +348,22 @@ check("two confined runs append to one chain without reusing sequence numbers",
       str([x["seq"] for x in recs8])[:200])
 check("the two-run chain verifies", run("verify", log8).returncode == 0)
 
+# 8. confined output capture: proc.stdout / proc.stderr reach the chain
+CAPLOG = os.path.join(TMP, "confine-capture.jsonl")
+resc = run("run", "--confine", "--policy", ALLOW, "--log", CAPLOG, "--agent", "confined",
+           "--", "sh", "-c", "echo token=secretvalue123456; echo oops >&2")
+recs_cap = lines(CAPLOG)
+check("confined captured output is mirrored to the terminal",
+      "secretvalue123456" in resc.stdout and "oops" in resc.stderr,
+      resc.stdout + resc.stderr)
+check("confined output capture writes proc.stdout events",
+      any(r["type"] == "proc.stdout" for r in recs_cap), [r["type"] for r in recs_cap])
+check("confined output capture writes proc.stderr events",
+      any(r["type"] == "proc.stderr" for r in recs_cap), [r["type"] for r in recs_cap])
+rawcap = open(CAPLOG).read()
+check("confined captured output is redacted in the log",
+      "[REDACTED:" in rawcap and "secretvalue123456" not in rawcap, rawcap)
+check("confined capture log verifies", run("verify", CAPLOG).returncode == 0)
+
 print("\n%d passed, %d failed, %d skipped" % (passed, failed, skipped))
 sys.exit(1 if failed else 0)
