@@ -25,14 +25,32 @@ Wraps the command with a seatbelt profile that allows process execution and
 file reads, but restricts outbound network to `127.0.0.1`/`localhost` (the
 proxy). Everything else is denied by the profile.
 
+### Localhost-only limitation
+
+The profile allows outbound to **any** localhost/127.0.0.1 port, not just the
+proxy. A program that connects to another service listening on localhost
+(e.g. a database, SSH agent, other dev server) can still reach it. The profile
+is therefore a best-effort speed bump, not a network boundary.
+
+### Cleanup
+
+The temporary seatbelt profile is written to `/tmp/agentweir-sb-XXXXXX` and
+removed when the command exits (including on failure). If agentweir is killed
+abruptly, stale files may remain; they contain only the profile text, no
+secrets.
+
 ## What it does not do
 
 - No filesystem or process sandbox.
 - No protection against a program that talks to another localhost service.
 - No independent security review. See `SECURITY.md` and `docs/threat-model.md`.
 
-## Stronger option
+## Decision: keep experimental support, recommend Docker for real isolation
 
-For real isolation on macOS, use the Docker setup in `examples/docker-compose.yml`,
-which puts the agent on a network with no route to the internet except through
-agentweir.
+- **Keep** the sandbox-exec path: it compiles, degrades gracefully (clear error
+  if `sandbox-exec` is missing), and is better than nothing for quick local runs.
+- **Recommend Docker** (`examples/docker-compose.yml`) for any real isolation
+  requirement on macOS: it provides an actual network boundary, is testable, and
+  does not depend on a deprecated Apple tool.
+- Do not claim the macOS path is secure or equivalent to Linux confinement.
+  Label it experimental/unverified in all docs and release notes.

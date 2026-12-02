@@ -1635,8 +1635,14 @@ static int cmd_serve(const Opts& o, bool run_mode) {
               << " log=" << o.log << "\n";
     return cmd_run_confined(S, o, S.session, S.agent);
 #else
+    if (::access("/usr/bin/sandbox-exec", X_OK) != 0) {
+      std::cerr << "error: --confine on macOS requires /usr/bin/sandbox-exec, which is missing. "
+                   "Use Docker (examples/docker-compose.yml) for isolation.\n";
+      return 2;
+    }
     std::cerr << "agentweir: --confine on macOS uses sandbox-exec (experimental, unverified); "
-                 "not equivalent to Linux network namespaces\n";
+                 "outbound network is restricted to localhost only. "
+                 "Not equivalent to Linux network namespaces.\n";
 #endif
   }
 
@@ -1788,6 +1794,9 @@ static int cmd_serve(const Opts& o, bool run_mode) {
         if (orig_out >= 0) ::close(orig_out);
         if (orig_err >= 0) ::close(orig_err);
       }
+#ifdef __APPLE__
+      if (!mac_profile_path.empty()) ::unlink(mac_profile_path.c_str());
+#endif
       const long ms = static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                             std::chrono::steady_clock::now() - t0)
                                             .count());
