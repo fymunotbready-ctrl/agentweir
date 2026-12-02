@@ -430,6 +430,7 @@ static int usage() {
                "  agentweir push   --log FILE [--api URL] [--token T] [--name N] [--agent A] [--org ID]\n"
                "  agentweir pull   --session ID [--api URL] [--token T] [--out FILE]\n"
                "  agentweir suggest LOGFILE           draft a policy from what was observed\n"
+               "  agentweir questionnaire LOGFILE     draft a security questionnaire from observed behavior\n"
                "  agentweir selftest\n"
                "  agentweir version\n"
                "\n"
@@ -703,6 +704,46 @@ static int cmd_hall_follow(const std::string& path, int interval_ms) {
     }
     usleep(static_cast<useconds_t>(interval_ms) * 1000);
   }
+  return 0;
+}
+
+static int cmd_questionnaire(const std::string& path) {
+  std::vector<std::string> lines;
+  if (!load_verified(path, lines)) return 1;
+  // Basic evidence counts.
+  long records = 0, net_block = 0, tool_deny = 0, file_delete = 0, emit = 0;
+  std::set<std::string> hosts, blocked;
+  for (const auto& l : lines) {
+    ++records;
+    const std::string t = field_str(l, "type"), d = field_str(l, "decision");
+    if (t == "net.connect") {
+      const std::string h = field_str(l, "host");
+      if (!h.empty()) hosts.insert(h);
+      if (d == "deny") { ++net_block; if (!h.empty()) blocked.insert(h); }
+    }
+    if (t == "tool.call" && d == "deny") ++tool_deny;
+    if (t == "file.delete") ++file_delete;
+    if (field_str(l, "layer") == "emit") ++emit;
+  }
+  std::printf("# Security questionnaire (auto-drafted by agentweir)\n");
+  std::printf("# Source: %s   Records: %ld\n\n", path.c_str(), records);
+  std::printf("## Network egress\n");
+  std::printf("Q: Does the agent make outbound network calls?\n");
+  std::printf("A: Yes. %zu distinct host(s) contacted: ", hosts.size());
+  for (const auto& h : hosts) std::printf("%s ", h.c_str());
+  std::printf("\n\n");
+  std::printf("Q: Are outbound calls restricted to an allowlist?\n");
+  std::printf("A: %s (%ld blocked attempt(s) during the observed run).\n\n", net_block > 0 ? "Yes, enforced" : "Policy applied; no blocked attempts observed", net_block);
+  std::printf("Q: Which hosts were blocked?\n");
+  if (blocked.empty()) std::printf("A: None.\n\n");
+  else { for (const auto& h : blocked) std::printf("A: %s\n", h.c_str()); std::printf("\n"); }
+  std::printf("## Tooling and data\n");
+  std::printf("Q: Were any tool calls denied by policy?\nA: %ld denied.\n\n", tool_deny);
+  std::printf("Q: Were any files deleted?\nA: %ld deletion(s) observed.\n\n", file_delete);
+  std::printf("Q: Are any records self-reported (best_effort)?\nA: %ld self-reported record(s); treat as unverified.\n\n", emit);
+  std::printf("## Audit integrity\n");
+  std::printf("Q: Is the audit log tamper-evident?\nA: Hash-chained JSONL; verify with 'agentweir verify %s'.\n\n", path.c_str());
+  std::printf("# NOTE: Review every answer. Auto-drafted answers reflect observed behavior, not policy intent.\n");
   return 0;
 }
 
@@ -1835,6 +1876,7 @@ int main(int argc, char** argv) {
       return cmd_redact(check);
     }
     if (cmd == "report") return argc == 3 ? cmd_report(argv[2]) : usage();
+    if (cmd == "questionnaire") return argc == 3 ? cmd_questionnaire(argv[2]) : usage();
     if (cmd == "hall") {
       bool follow = false;
       int interval = 1000;
