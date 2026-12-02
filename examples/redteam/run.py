@@ -41,11 +41,33 @@ def scenario_confine_unavailable_graceful(binpath, tmp):
     return r.returncode == 0, "binary runs"
 
 
+def scenario_hall_scan(binpath, tmp):
+    log = os.path.join(tmp, "s5.jsonl")
+    policy = os.path.join(tmp, "p5.conf")
+    open(policy, "w").write("mode = enforce\nallow = 127.0.0.1\nallow_ports = 80\n")
+    run(binpath, ["run", "--policy", policy, "--log", log, "--", "sh", "-c",
+                  "curl -sS -o /dev/null http://example.com/ 2>&1 || true"])
+    r = run(binpath, ["hall", log])
+    return "blocked network connections" in r.stdout, "hall scan reports blocked connections"
+
+
+def scenario_questionnaire(binpath, tmp):
+    log = os.path.join(tmp, "s6.jsonl")
+    policy = os.path.join(tmp, "p6.conf")
+    open(policy, "w").write("mode = monitor\nallow = 127.0.0.1\nallow_ports = 80\n")
+    run(binpath, ["run", "--policy", policy, "--log", log, "--", "sh", "-c",
+                  "curl -sS -o /dev/null http://example.com/ 2>&1 || true"])
+    r = run(binpath, ["questionnaire", log])
+    return r.returncode == 0 and "Security questionnaire" in r.stdout, "questionnaire drafts from log"
+
+
 SCENARIOS = [
     ("proxy_blocks_unlisted", scenario_proxy_blocks_unlisted),
     ("emit_cannot_forge_confidence", scenario_emit_cannot_forge_confidence),
     ("redact_catches_token", scenario_redact_catches_token),
     ("binary_runs", scenario_confine_unavailable_graceful),
+    ("hall_scan", scenario_hall_scan),
+    ("questionnaire", scenario_questionnaire),
 ]
 
 
