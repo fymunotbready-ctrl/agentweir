@@ -32,6 +32,7 @@ export default function Dashboard() {
         <span className="brand">AgentWeir Cloud</span>
         <a href="/dashboard">Dashboard</a>
         <a href="/policies">Policies</a>
+        <a href="/orgs">Orgs</a>
       </div>
       <h1>Sessions</h1>
       <p className="muted">Audit logs pushed from your agents.</p>

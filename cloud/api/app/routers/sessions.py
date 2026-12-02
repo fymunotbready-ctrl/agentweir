@@ -175,6 +175,10 @@ async def upload_log(
 
     if org_id:
         require_org_member(db, user, org_id)
+        from app.routers.billing import check_org_quota, plan_limit
+        from app.models import Organization as _Org
+        _org = db.get(_Org, org_id)
+        check_org_quota(db, _org, len(events_data))
     # Create session
     session = SessionModel(
         user_id=user.id,
