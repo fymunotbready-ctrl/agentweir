@@ -7,7 +7,7 @@ export default function Home() {
         <a href="/api/auth/github">Sign in with GitHub</a>
       </p>
       <p style={{ color: "#888", fontSize: 12 }}>
-        Dashboard UI placeholder — full design coming.
+        Sign in to view your audit sessions.
       </p>
     </main>
   );

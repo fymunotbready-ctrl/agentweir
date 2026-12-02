@@ -102,8 +102,9 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `run --policy FILE [--log FILE] [--watch DIR] [--confine] -- CMD...` | Runs CMD with its web traffic going through agentweir; `--watch` also records file changes in DIR, `--confine` (Linux) makes the network limit kernel-enforced |
 | `mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER...` | Relays MCP over stdio, records tool calls, enforces `deny_tool` |
 | `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |
-| `report LOGFILE` | Hosts contacted: allowed, blocked, would-block |
+| `report LOGFILE` | Hosts contacted: allowed, blocked, would-block, plus a summary of proc/file/tool events |
 | `suggest LOGFILE` | Drafts a policy from what was observed |
+| `hall LOGFILE` | Supervisory scan: flags blocked connections, denied tools, deletions, best-effort records |
 | `check --policy FILE HOST:PORT` | Explains whether a destination would be allowed (no network used) |
 | `verify LOGFILE [--key FILE]` | Checks the hash chain across rotated files, and the checkpoint if there is one |
 | `checkpoint LOGFILE [--key FILE]` | Signs the chain as it stands now, so later truncation is detectable |
@@ -157,7 +158,7 @@ echo '{"type":"note","reason":"done"}' | agentweir emit --log audit.jsonl
 |---|---|---|
 | network (proxy) | `net.connect`, `net.close`: host, port, method, bytes | `enforced` |
 | MCP (`mcp-proxy`) | `tool.call` (tool, argument hash, redacted preview), `resource.read`, `mcp.start`/`mcp.exit` | `enforced` where a `deny_tool` rule applies, otherwise `observed` |
-| command/file (`run --watch`) | `proc.exec`, `proc.exit`, `file.write`, `file.delete` (path, size, SHA-256) | `observed` |
+| command/file (`run --watch`) | `proc.exec`, `proc.exit`, `proc.stdout`, `proc.stderr`, `file.write`, `file.delete` (path, size, SHA-256) | `observed` |
 | agent-reported (`emit`, SDKs) | the events the agent chooses to report | `best_effort` |
 
 With `run --confine` the network row is backed twice: the proxy decides, and the

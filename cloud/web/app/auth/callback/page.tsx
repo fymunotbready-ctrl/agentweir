@@ -1,8 +1,8 @@
 "use client";
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-export default function AuthCallback() {
+function CallbackInner() {
   const router = useRouter();
   const params = useSearchParams();
   useEffect(() => {
@@ -13,4 +13,12 @@ export default function AuthCallback() {
     }
   }, [params, router]);
   return <p>Signing in…</p>;
+}
+
+export default function AuthCallback() {
+  return (
+    <Suspense fallback={<p>Signing in…</p>}>
+      <CallbackInner />
+    </Suspense>
+  );
 }

@@ -423,6 +423,7 @@ static int usage() {
                "  agentweir checkpoint LOGFILE [--key FILE]  sign the chain as it is now\n"
                "  agentweir redact [--check]           filter secrets from stdin\n"
                "  agentweir report LOGFILE            what the program connected to\n"
+               "  agentweir hall   LOGFILE            supervisory scan: flags risky events\n"
                "  agentweir push   --log FILE [--api URL] [--token T] [--name N] [--agent A] [--org ID]\n"
                "  agentweir pull   --session ID [--api URL] [--token T] [--out FILE]\n"
                "  agentweir suggest LOGFILE           draft a policy from what was observed\n"
@@ -597,7 +598,58 @@ static int cmd_report(const std::string& path) {
   for (const auto& kv : m)
     std::printf("%-38s %8ld %8ld %12ld %7ld\n", kv.first.c_str(), kv.second.allow, kv.second.deny,
                 kv.second.would, kv.second.err);
+
+  // Human-readable summary beyond hosts.
+  long records = 0, proc_exec = 0, file_write = 0, file_delete = 0, tool_call = 0,
+       tool_deny = 0, emit = 0, net_block = 0, large = 0;
+  std::set<std::string> hosts_seen;
+  for (const auto& l : lines) {
+    ++records;
+    const std::string t = field_str(l, "type");
+    if (t == "proc.exec") ++proc_exec;
+    else if (t == "file.write") ++file_write;
+    else if (t == "file.delete") ++file_delete;
+    else if (t == "tool.call") {
+      ++tool_call;
+      if (field_str(l, "decision") == "deny") ++tool_deny;
+    } else if (field_str(l, "layer") == "emit") ++emit;
+    if (t == "net.connect" && field_str(l, "decision") == "deny") ++net_block;
+    if (l.find("\"large\":true") != std::string::npos) ++large;
+  }
+  std::printf("\nSummary: %ld records\n", records);
+  std::printf("  proc.exec: %ld   file.write: %ld   file.delete: %ld\n", proc_exec, file_write, file_delete);
+  std::printf("  tool.call: %ld (denied: %ld)   emitted(best_effort): %ld\n", tool_call, tool_deny, emit);
+  std::printf("  network blocked: %ld   large files: %ld\n", net_block, large);
   return 0;
+}
+
+static int cmd_hall(const std::string& path) {
+  std::vector<std::string> lines;
+  if (!load_verified(path, lines)) return 1;
+  int flags = 0;
+  std::printf("Hall monitor report for %s\n", path.c_str());
+  std::printf("----------------------------------------\n");
+  long net_block = 0, tool_deny = 0, file_delete = 0, emit = 0, large = 0;
+  for (const auto& l : lines) {
+    const std::string t = field_str(l, "type");
+    const std::string d = field_str(l, "decision");
+    if (t == "net.connect" && d == "deny") ++net_block;
+    if (t == "tool.call" && d == "deny") ++tool_deny;
+    if (t == "file.delete") ++file_delete;
+    if (field_str(l, "layer") == "emit") ++emit;
+    if (l.find("\"large\":true") != std::string::npos) ++large;
+  }
+  auto flag = [&](const char* msg, long n) {
+    if (n > 0) { std::printf("FLAG: %s (%ld)\n", msg, n); ++flags; }
+    else std::printf("ok:   %s (0)\n", msg);
+  };
+  flag("blocked network connections", net_block);
+  flag("denied tool calls", tool_deny);
+  flag("file deletions", file_delete);
+  flag("agent self-reported (best_effort) records", emit);
+  flag("large files (>8MiB, size only)", large);
+  std::printf("\nTotal flags: %d\n", flags);
+  return flags > 0 ? 1 : 0;
 }
 
 static int cmd_suggest(const std::string& path) {
@@ -1175,6 +1227,56 @@ static int cmd_run_confined(Server& S, const Opts& o, const std::string& session
 #endif  // __linux__
 }
 
+// Capture a command's stdout/stderr into the audit chain while still letting the
+// user see it. Runs in its own thread; closes `fd` when done.
+static void capture_stream(int fd, int mirror_fd, AuditLog& log, const std::string& session,
+                           const std::string& agent, const char* stream_name) {
+  char buf[4096];
+  std::string acc;
+  const std::string type = std::string("proc.") + (std::strcmp(stream_name, "stdout") == 0 ? "stdout" : "stderr");
+  auto flush = [&]() {
+    if (acc.empty()) return;
+    std::string chunk = acc;
+    if (chunk.size() > 2048) chunk = chunk.substr(0, 2048);
+    acc.clear();
+    Event e;
+    e.type = type;
+    e.layer = "proc";
+    e.confidence = "observed";
+    e.decision = "observed";
+    e.session = session;
+    e.agent = agent;
+    e.reason = std::string(stream_name) + " captured from the command";
+    e.data = "{\"stream\":\"" + std::string(stream_name) + "\",\"chunk\":" + q(chunk, 2048) +
+             ",\"bytes\":" + std::to_string(chunk.size()) + "}";
+    try {
+      log.record(e);
+    } catch (...) {
+    }
+  };
+  for (;;) {
+    const ssize_t n = ::read(fd, buf, sizeof buf);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    if (n == 0) break;
+    size_t off = 0;
+    while (off < static_cast<size_t>(n)) {
+      const ssize_t w = ::write(mirror_fd, buf + off, static_cast<size_t>(n) - off);
+      if (w < 0) {
+        if (errno == EINTR) continue;
+        break;
+      }
+      off += static_cast<size_t>(w);
+    }
+    acc.append(buf, static_cast<size_t>(n));
+    if (acc.size() >= 2048) flush();
+  }
+  flush();
+  ::close(fd);
+}
+
 static int cmd_serve(const Opts& o, bool run_mode) {
   if (o.policy.empty()) {
     std::cerr << "error: --policy is required\n";
@@ -1272,10 +1374,23 @@ static int cmd_serve(const Opts& o, bool run_mode) {
     std::vector<char*> args;
     for (const auto& s : o.rest) args.push_back(const_cast<char*>(s.c_str()));
     args.push_back(nullptr);
+    // Capture the command's stdout/stderr into the chain while still showing them.
+    int out_pipe[2] = {-1, -1}, err_pipe[2] = {-1, -1};
+    const bool capture = (::pipe(out_pipe) == 0 && ::pipe(err_pipe) == 0);
+    const int orig_out = capture ? ::dup(STDOUT_FILENO) : -1;
+    const int orig_err = capture ? ::dup(STDERR_FILENO) : -1;
     std::thread srv([&] { accept_loop(S, lfd.get(), stop); });
     const pid_t pid = fork();
     if (pid == 0) {
       signal(SIGPIPE, SIG_DFL);
+      if (capture) {
+        ::close(out_pipe[0]);
+        ::close(err_pipe[0]);
+        ::dup2(out_pipe[1], STDOUT_FILENO);
+        ::dup2(err_pipe[1], STDERR_FILENO);
+        ::close(out_pipe[1]);
+        ::close(err_pipe[1]);
+      }
       execvp(args[0], args.data());
       const char m[] = "agentweir: cannot run command\n";
       if (write(2, m, sizeof m - 1) < 0) {}
@@ -1286,11 +1401,26 @@ static int cmd_serve(const Opts& o, bool run_mode) {
       exit_code = 2;
     } else {
       g_child = pid;
+      std::thread cap_out, cap_err;
+      if (capture) {
+        ::close(out_pipe[1]);
+        ::close(err_pipe[1]);
+        cap_out = std::thread(capture_stream, out_pipe[0], orig_out, std::ref(*S.log), S.session, S.agent, "stdout");
+        cap_err = std::thread(capture_stream, err_pipe[0], orig_err, std::ref(*S.log), S.session, S.agent, "stderr");
+        out_pipe[0] = -1;
+        err_pipe[0] = -1;
+      }
       int st = 0;
       while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
       }
       g_child = 0;
       exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
+      if (capture) {
+        if (cap_out.joinable()) cap_out.join();
+        if (cap_err.joinable()) cap_err.join();
+        if (orig_out >= 0) ::close(orig_out);
+        if (orig_err >= 0) ::close(orig_err);
+      }
       const long ms = static_cast<long>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                             std::chrono::steady_clock::now() - t0)
                                             .count());
@@ -1424,6 +1554,7 @@ int main(int argc, char** argv) {
       return cmd_redact(check);
     }
     if (cmd == "report") return argc == 3 ? cmd_report(argv[2]) : usage();
+    if (cmd == "hall") return argc == 3 ? cmd_hall(argv[2]) : usage();
     if (cmd == "push") return cmd_push(argc, argv);
     if (cmd == "pull") return cmd_pull(argc, argv);
     if (cmd == "suggest") return argc == 3 ? cmd_suggest(argv[2]) : usage();

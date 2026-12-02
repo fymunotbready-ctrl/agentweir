@@ -59,7 +59,9 @@ agentweir run --policy policy.conf --log audit.jsonl --watch ./workdir -- ./agen
 ```
 
 - **Recorded:** `proc.exec` (argv, capped at 32 arguments) before the fork, and
-  `proc.exit` (code, signal flag, duration) after it. With `--watch`, a snapshot
+  `proc.exit` (code, signal flag, duration) after it. `proc.stdout` and
+  `proc.stderr` capture the command's output (redacted, in chunks) while still
+  showing it on the terminal. With `--watch`, a snapshot
   of the directory before and after: `file.write` for created or modified files
   and `file.delete` for removed ones, each with size and SHA-256.
 - **Not recorded:** file *contents*. A write is a path and a hash. stdout and
