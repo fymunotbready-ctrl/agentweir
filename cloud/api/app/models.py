@@ -37,6 +37,8 @@ class Organization(Base):
     id = Column(String, primary_key=True, default=_uuid)
     name = Column(String, nullable=False)
     slug = Column(String, unique=True, nullable=False, index=True)
+    plan = Column(String, nullable=False, default="free")  # free, pro, enterprise
+    billing_email = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now)
 
     members = relationship("OrgMember", back_populates="org", cascade="all, delete-orphan")
