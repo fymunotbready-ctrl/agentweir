@@ -7,7 +7,7 @@ from app.auth import get_current_user
 from app.database import get_db
 from collections import Counter, defaultdict
 from app.models import User, Organization, OrgMember, Session as SessionModel, Event
-from app.deps import require_org_member
+from app.deps import require_org_member, require_org_role
 from app.schemas import OrgCreate, OrgOut, OrgMemberOut
 
 router = APIRouter()
@@ -71,6 +71,27 @@ def list_members(
             email=m.user.email if m.user else None,
         ))
     return out
+
+
+@router.patch("/{org_id}/members/{member_user_id}")
+def set_member_role(
+    org_id: str,
+    member_user_id: str,
+    role: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_org_role(db, user, org_id, {"owner"})
+    if role not in ("owner", "admin", "member", "approver", "viewer"):
+        raise HTTPException(400, "invalid role")
+    m = db.query(OrgMember).filter(
+        OrgMember.org_id == org_id, OrgMember.user_id == member_user_id
+    ).first()
+    if m is None:
+        raise HTTPException(404, "member not found")
+    m.role = role
+    db.commit()
+    return {"user_id": m.user_id, "role": m.role}
 
 
 @router.get("/{org_id}/summary")

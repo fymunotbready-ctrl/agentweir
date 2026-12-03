@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import User, Organization, Policy
-from app.deps import require_org_member
+from app.deps import require_org_member, require_org_role
+
+ADMIN_ROLES = {"owner", "admin"}
 from app.schemas import PolicyCreate, PolicyOut
 
 router = APIRouter()
@@ -18,7 +20,7 @@ def create_policy(
     db: Session = Depends(get_db),
 ):
     if payload.org_id:
-        require_org_member(db, user, payload.org_id)
+        require_org_role(db, user, payload.org_id, ADMIN_ROLES)
     policy = Policy(
         user_id=user.id,
         org_id=payload.org_id,
@@ -68,7 +70,9 @@ def update_policy(
     if policy is None or policy.user_id != user.id:
         raise HTTPException(404, "policy not found")
     if payload.org_id and payload.org_id != policy.org_id:
-        require_org_member(db, user, payload.org_id)
+        require_org_role(db, user, payload.org_id, ADMIN_ROLES)
+    if policy.org_id:
+        require_org_role(db, user, policy.org_id, ADMIN_ROLES)
     policy.name = payload.name
     policy.content = payload.content
     policy.version += 1
@@ -86,6 +90,8 @@ def delete_policy(
     policy = db.get(Policy, policy_id)
     if policy is None or policy.user_id != user.id:
         raise HTTPException(404, "policy not found")
+    if policy.org_id:
+        require_org_role(db, user, policy.org_id, ADMIN_ROLES)
     db.delete(policy)
     db.commit()
     return {"deleted": True}

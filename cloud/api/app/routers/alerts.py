@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import User, Alert
+from app.deps import require_org_role
 
 router = APIRouter()
 
@@ -44,6 +45,8 @@ def ack_alert(
     a = db.get(Alert, alert_id)
     if a is None or a.user_id != user.id:
         raise HTTPException(404, "alert not found")
+    if a.org_id:
+        require_org_role(db, user, a.org_id, {"owner", "admin", "approver"})
     a.acknowledged = True
     db.commit()
     return {"acknowledged": True}
