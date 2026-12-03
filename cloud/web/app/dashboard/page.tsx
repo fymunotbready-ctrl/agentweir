@@ -33,6 +33,7 @@ export default function Dashboard() {
         <a href="/dashboard">Dashboard</a>
         <a href="/policies">Policies</a>
         <a href="/orgs">Orgs</a>
+        <a href="/approvals">Approvals</a>
       </div>
       <h1>Sessions</h1>
       <p className="muted">Audit logs pushed from your agents.</p>

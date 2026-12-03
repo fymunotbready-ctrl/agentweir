@@ -134,3 +134,19 @@ class Alert(Base):
     message = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), default=_now)
     acknowledged = Column(Boolean, default=False)
+
+
+class Approval(Base):
+    __tablename__ = "approvals"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    session_id = Column(String, ForeignKey("sessions.id", ondelete="SET NULL"), nullable=True, index=True)
+    action_type = Column(String, nullable=False)  # e.g. tool.call, file.delete
+    payload = Column(Text, nullable=True)  # JSON, redacted
+    status = Column(String, nullable=False, default="pending")  # pending, approved, denied, expired
+    requested_by = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_by = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_at = Column(DateTime(timezone=True), nullable=True)
+    timeout_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_now)

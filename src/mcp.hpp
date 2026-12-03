@@ -152,6 +152,7 @@ inline bool handle_tool_call(const McpConfig& cfg, const Json& msg, const Json& 
   const std::string data = "{" + join(evidence, ",") + "}";
 
   const bool denied = cfg.policy && cfg.policy->tool_denied(*name);
+  const bool needs_approval = cfg.policy && cfg.policy->tool_requires_approval(*name);
   if (denied && cfg.enforce) {
     cfg.record(make_event(cfg, "tool.call", "deny", "enforced",
                           "tool '" + *name + "' denied by policy", "deny_tool", data));
@@ -164,6 +165,41 @@ inline bool handle_tool_call(const McpConfig& cfg, const Json& msg, const Json& 
     write_all(1, body);
     std::fprintf(stderr, "agentweir: BLOCKED MCP tool %s\n", name->c_str());
     return false;
+  }
+  if (needs_approval && cfg.enforce) {
+    std::fprintf(stderr, "agentweir: APPROVAL REQUIRED for tool '%s'\n  args: %s\n  approve? [y/N] (30s timeout): ",
+                 name->c_str(), canonical.c_str());
+    fflush(stderr);
+    bool approved = false;
+    FILE* tty = std::fopen("/dev/tty", "r+");
+    if (tty) {
+      fd_set rfds; FD_ZERO(&rfds); FD_SET(fileno(tty), &rfds);
+      struct timeval tv; tv.tv_sec = 30; tv.tv_usec = 0;
+      int r = select(fileno(tty) + 1, &rfds, nullptr, nullptr, &tv);
+      if (r > 0) {
+        char buf[16] = {0};
+        if (fgets(buf, sizeof(buf), tty)) {
+          if (buf[0] == 'y' || buf[0] == 'Y') approved = true;
+        }
+      }
+      std::fclose(tty);
+    }
+    if (!approved) {
+      cfg.record(make_event(cfg, "tool.call", "deny", "enforced",
+                            "tool '" + *name + "' approval denied or timed out", "approval_tool", data));
+      const std::string id = msg.get("id") ? msg.get("id")->dump() : "null";
+      const std::string body =
+          "{\"jsonrpc\":\"2.0\",\"id\":" + id +
+          ",\"error\":{\"code\":-32001,\"message\":\"agentweir: tool '" +
+          json_escape(*name, 128) + "' approval denied\"}}\n";
+      std::lock_guard<std::mutex> lk(out_mu);
+      write_all(1, body);
+      std::fprintf(stderr, "agentweir: DENIED (approval) MCP tool %s\n", name->c_str());
+      return false;
+    }
+    cfg.record(make_event(cfg, "tool.call", "allow", "enforced",
+                          "tool '" + *name + "' approved by user", "approval_tool", data));
+    return true;
   }
   const char* decision = denied ? "monitor_would_deny" : "allow";
   cfg.record(make_event(cfg, "tool.call", decision, conf,

@@ -17,6 +17,7 @@ struct Policy {
   std::set<std::string> allow_private;      // hosts allowed to resolve to private IPs
   std::set<std::string> deny_methods;       // plain-HTTP verbs to block
   std::set<std::string> deny_tools;         // MCP tool names (exact, or "prefix*")
+  std::set<std::string> approval_tools;     // MCP tool names requiring human approval
 
   static bool valid_pattern(const std::string& p) {
     if (p.empty() || p.back() == '.') return false;
@@ -67,6 +68,15 @@ struct Policy {
         const std::string h = normalize_host(val);
         if (h.empty()) throw fail("bad host '" + val + "'");
         pol.allow_private.insert(h);
+      } else if (key == "approval_tool") {
+        const std::string name = val.back() == '*' ? val.substr(0, val.size() - 1) : val;
+        if (name.empty() || name.size() > 64) throw fail("bad tool name '" + val + "'");
+        for (char c : name) {
+          const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                          (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.';
+          if (!ok) throw fail("bad tool name '" + val + "'");
+        }
+        pol.approval_tools.insert(val);
       } else if (key == "deny_tool") {
         // MCP tool names. "*" only as the final character, matching a prefix; an
         // exact name is safer and is what the docs recommend.
@@ -112,6 +122,14 @@ struct Policy {
   // filtering only: a tool that can be reached under a second name is not
   // covered, which is why the policy verdict is logged as "enforced" only for
   // what the proxy actually saw and dropped.
+  bool tool_requires_approval(const std::string& name) const {
+    if (approval_tools.count(name)) return true;
+    for (const auto& rule : approval_tools)
+      if (!rule.empty() && rule.back() == '*' &&
+          name.compare(0, rule.size() - 1, rule, 0, rule.size() - 1) == 0)
+        return true;
+    return false;
+  }
   bool tool_denied(const std::string& name) const {
     if (deny_tools.count(name)) return true;
     for (const auto& rule : deny_tools)
