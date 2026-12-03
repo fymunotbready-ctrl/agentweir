@@ -1,5 +1,7 @@
 # agentweir
 
+> AgentWeir lets teams control what AI agents can do with their tools, with approvals for risky actions and a tamper-evident audit trail.
+
 ![ci](https://github.com/fymunotbready-ctrl/agentweir/actions/workflows/ci.yml/badge.svg)
 
 > **Status: early prototype (v0.3). Not security-reviewed and not audited. Do not rely on it to protect anything valuable yet.** Bug reports and honest feedback are very welcome: open an issue.
@@ -43,6 +45,11 @@ make
 ```
 
 ## Try it
+
+### 15-second demo (recording script: scripts/demo-recording.sh)
+```
+agentweir selftest && agentweir init && agentweir demo
+```
 
 ### 1. See a connection get blocked
 The example policy allows only a few package hosts, so a request to `example.com` is blocked:

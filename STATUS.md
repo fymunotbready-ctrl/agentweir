@@ -1,7 +1,7 @@
 # STATUS
 
 ## Current milestone
-M1 — The 10-minute first experience (in progress: init, demo, audit done; getting-started + CI job added)
+M1 — The 10-minute first experience (init, demo, audit, getting-started, CI smoke job, recording script done; Docker not testable in this env)
 
 ## Done
 - C++ core: policy engine, proxy, confinement (Linux), audit log, redaction, capture, MCP proxy, questionnaire autopilot.
