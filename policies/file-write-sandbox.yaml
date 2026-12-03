@@ -1,0 +1,6 @@
+# file-write-sandbox: allow reads everywhere, writes only in scratch dirs.
+# AgentWeir does not enforce filesystem paths; this policy is documentation of
+# intent plus network control. Pair with --watch and review file.write events.
+mode = enforce
+allow = localhost
+allow = 127.0.0.1

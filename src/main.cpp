@@ -431,7 +431,9 @@ static int usage() {
                "  agentweir pull   --session ID [--api URL] [--token T] [--out FILE]\n"
                "  agentweir suggest LOGFILE           draft a policy from what was observed\n"
                "  agentweir questionnaire LOGFILE     draft a security questionnaire from observed behavior\n"
-               "  agentweir init [FILE]               starter policy (default policy.conf)\n"
+               "  agentweir init [FILE] [--template NAME]  starter policy (default policy.conf)\n"
+               "  agentweir policy check FILE          validate a policy\n"
+               "  agentweir policy explain FILE        plain-English summary\n"
                "  agentweir demo                      bundled harmless demo agent\n"
                "  agentweir audit LOGFILE             readable audit log + chain check\n"
                "  agentweir selftest\n"
@@ -855,6 +857,114 @@ static int cmd_demo() {
   cmd_audit(log);
   std::cout << "\nscratch dir kept at: " << dir << " (delete when done)\n";
   return 0;
+}
+
+static std::string find_template(const std::string& name) {
+  std::vector<std::string> candidates;
+  std::string n = name;
+  if (n.find('.') == std::string::npos) n += ".yaml";
+  candidates.push_back("./policies/" + n);
+  candidates.push_back("policies/" + n);
+  // relative to executable
+  char buf[4096];
+#ifdef __linux__
+  ssize_t l = readlink("/proc/self/exe", buf, sizeof(buf)-1);
+  if (l > 0) {
+    buf[l] = '\0';
+    std::string p = buf;
+    size_t slash = p.rfind('/');
+    if (slash != std::string::npos) candidates.push_back(p.substr(0, slash) + "/../policies/" + n);
+  }
+#endif
+  for (const auto& c : candidates) {
+    std::ifstream f(c);
+    if (f.good()) return c;
+  }
+  return "";
+}
+
+static int cmd_init_template(const std::string& tmpl, const std::string& outpath) {
+  std::string path = find_template(tmpl);
+  if (path.empty()) {
+    std::cerr << "error: template not found: " << tmpl << "\n";
+    std::cerr << "available: shell-safe, file-write-sandbox, network-allowlist, payments-require-approval, database-readonly, secrets-redaction\n";
+    return 2;
+  }
+  std::ifstream in(path);
+  std::ofstream out(outpath, std::ios::binary | std::ios::trunc);
+  std::string line;
+  while (std::getline(in, line)) out << line << "\n";
+  in.close(); out.close();
+  std::cout << "wrote " << outpath << " from template " << tmpl << "\n";
+  return 0;
+}
+
+static int cmd_policy_check(const std::string& path) {
+  try {
+    aw::Policy pol = aw::Policy::load(path);
+    std::cout << "OK: valid policy\n";
+    std::cout << "  mode: " << (pol.enforce ? "enforce" : "monitor") << "\n";
+    std::cout << "  allowed hosts: " << pol.allow.size() << "\n";
+    std::cout << "  allowed ports: ";
+    for (int p : pol.ports) std::cout << p << " ";
+    std::cout << "\n";
+    std::cout << "  denied tools: " << pol.deny_tools.size() << "\n";
+    std::cout << "  denied methods: " << pol.deny_methods.size() << "\n";
+    // shadow check: duplicate allow entries
+    std::set<std::string> seen;
+    for (const auto& h : pol.allow) {
+      if (seen.count(h)) std::cout << "  warning: duplicate allow entry: " << h << "\n";
+      seen.insert(h);
+    }
+    return 0;
+  } catch (const std::exception& e) {
+    std::cerr << "INVALID: " << e.what() << "\n";
+    return 2;
+  }
+}
+
+static int cmd_policy_explain(const std::string& path) {
+  try {
+    aw::Policy pol = aw::Policy::load(path);
+    std::cout << "Policy: " << path << "\n";
+    std::cout << "Mode: " << (pol.enforce ? "enforce (blocks disallowed)" : "monitor (logs only)") << "\n\n";
+    std::cout << "Permits network to:\n";
+    if (pol.allow.empty()) std::cout << "  (nothing)\n";
+    for (const auto& h : pol.allow) std::cout << "  - " << h << "\n";
+    std::cout << "On ports: ";
+    for (int p : pol.ports) std::cout << p << " ";
+    std::cout << "\n\n";
+    std::cout << "Blocks: all other hosts/ports by default.\n";
+    if (!pol.deny_methods.empty()) {
+      std::cout << "Blocks HTTP methods: ";
+      for (const auto& m : pol.deny_methods) std::cout << m << " ";
+      std::cout << "\n";
+    }
+    if (!pol.deny_tools.empty()) {
+      std::cout << "Denies MCP tools: ";
+      for (const auto& t : pol.deny_tools) std::cout << t << " ";
+      std::cout << "\n";
+    }
+    if (!pol.allow_private.empty()) {
+      std::cout << "Allows private resolution for: ";
+      for (const auto& h : pol.allow_private) std::cout << h << " ";
+      std::cout << "\n";
+    }
+    std::cout << "\nNote: HTTPS content is not inspected; only host/port are controlled.\n";
+    return 0;
+  } catch (const std::exception& e) {
+    std::cerr << "error: " << e.what() << "\n";
+    return 2;
+  }
+}
+
+static int cmd_policy(int argc, char** argv) {
+  if (argc < 3) return usage();
+  std::string sub = argv[2];
+  if (sub == "check") return argc == 4 ? cmd_policy_check(argv[3]) : usage();
+  if (sub == "explain") return argc == 4 ? cmd_policy_explain(argv[3]) : usage();
+  std::cerr << "error: unknown policy subcommand: " << sub << "\n";
+  return 2;
 }
 
 static int cmd_suggest(const std::string& path) {
@@ -2019,7 +2129,14 @@ int main(int argc, char** argv) {
     }
     if (cmd == "selftest") return cmd_selftest();
     if (cmd == "init") {
-      std::string path = argc > 2 ? argv[2] : "policy.conf";
+      std::string tmpl, path = "policy.conf";
+      for (int i = 2; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--template" && i + 1 < argc) { tmpl = argv[++i]; }
+        else if (a.rfind("--", 0) != 0) { path = a; }
+        else { std::cerr << "error: unknown option " << a << "\n"; return 2; }
+      }
+      if (!tmpl.empty()) return cmd_init_template(tmpl, path);
       return cmd_init(path);
     }
     if (cmd == "demo") return cmd_demo();
@@ -2076,6 +2193,7 @@ int main(int argc, char** argv) {
     if (cmd == "check") return cmd_check(o);
     if (cmd == "emit") return cmd_emit(o);
     if (cmd == "mcp-proxy") return cmd_mcp_proxy(o);
+    if (cmd == "policy") return cmd_policy(argc, argv);
     if (cmd == "proxy") return cmd_serve(o, false);
     if (cmd == "run") return cmd_serve(o, true);
   } catch (const std::exception& e) {

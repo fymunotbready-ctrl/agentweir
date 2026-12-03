@@ -1,0 +1,4 @@
+# database-readonly: network allowlist for a read-only DB endpoint.
+mode = enforce
+allow = db.internal.example
+allow_ports = 5432

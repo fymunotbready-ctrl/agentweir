@@ -1,0 +1,8 @@
+# shell-safe: deny dangerous shell tool calls.
+# Use with mcp-proxy. Filters tool names only; a capability exposed under
+# another name is not covered (see KNOWN_LIMITS).
+mode = enforce
+deny_tool = shell_exec
+deny_tool = run_command
+deny_tool = bash
+deny_tool = terminal

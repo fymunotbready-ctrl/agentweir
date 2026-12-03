@@ -1,0 +1,5 @@
+# network-allowlist: default deny; list your real dependencies below.
+mode = enforce
+allow = api.openai.com
+allow = api.anthropic.com
+allow_ports = 443

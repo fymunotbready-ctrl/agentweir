@@ -6,6 +6,7 @@ M1 — The 10-minute first experience (init, demo, audit, getting-started, CI sm
 ## Done
 - C++ core: policy engine, proxy, confinement (Linux), audit log, redaction, capture, MCP proxy, questionnaire autopilot.
 - M1: `agentweir init`, `agentweir demo`, `agentweir audit` commands; getting-started 10-min path; CI getting-started smoke job.
+- M2: policy templates (6), `init --template`, `policy check`, `policy explain`; tests.
 - Cloud API: auth/orgs/sessions/policies/alerts/billing, plan gating, org summary.
 - Cloud web: dashboard, policies editor, orgs dashboard.
 - Tests: 76 (asan) + 48 (tsan) + 10 (cloud) + red-team 6/6 + bench 300/300.
