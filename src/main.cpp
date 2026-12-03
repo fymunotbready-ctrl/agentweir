@@ -431,6 +431,9 @@ static int usage() {
                "  agentweir pull   --session ID [--api URL] [--token T] [--out FILE]\n"
                "  agentweir suggest LOGFILE           draft a policy from what was observed\n"
                "  agentweir questionnaire LOGFILE     draft a security questionnaire from observed behavior\n"
+               "  agentweir init [FILE]               starter policy (default policy.conf)\n"
+               "  agentweir demo                      bundled harmless demo agent\n"
+               "  agentweir audit LOGFILE             readable audit log + chain check\n"
                "  agentweir selftest\n"
                "  agentweir version\n"
                "\n"
@@ -744,6 +747,113 @@ static int cmd_questionnaire(const std::string& path) {
   std::printf("## Audit integrity\n");
   std::printf("Q: Is the audit log tamper-evident?\nA: Hash-chained JSONL; verify with 'agentweir verify %s'.\n\n", path.c_str());
   std::printf("# NOTE: Review every answer. Auto-drafted answers reflect observed behavior, not policy intent.\n");
+  return 0;
+}
+
+static int cmd_init(const std::string& path) {
+  std::ofstream f(path, std::ios::binary | std::ios::trunc);
+  if (!f) { std::cerr << "error: cannot write " << path << "\n"; return 2; }
+  f << "# AgentWeir starter policy.\n"
+       "# Default deny: anything not listed below is blocked.\n"
+       "# Edit to fit your agent, then run: agentweir check --policy " << path << " HOST:PORT\n\n"
+       "mode = enforce\n\n"
+       "# Network: allow exact hosts and *.suffix, with ports.\n"
+       "allow = localhost\nallow = 127.0.0.1\n"
+       "# allow = api.openai.com:443\n"
+       "# allow = *.github.com:443\n\n"
+       "# Private/internal addresses are blocked by default.\n"
+       "# To allow one: allow_private = myhost\n\n"
+       "# Per-verb blocking for plain HTTP (optional).\n"
+       "# deny_methods = POST,DELETE\n\n"
+       "# MCP tool calls: deny by tool name (name filtering only).\n"
+       "# deny_tool = shell_exec,run_command\n\n"
+       "# Audit log settings are CLI flags, not policy keys.\n";
+  f.close();
+  std::cout << "wrote " << path << "\n";
+  std::cout << "next: edit it, then 'agentweir run --policy " << path << " --log audit.jsonl -- <your command>'\n";
+  return 0;
+}
+
+static int cmd_audit(const std::string& path) {
+  std::vector<std::string> lines;
+  if (!load_verified(path, lines)) return 1;
+  std::cout << "Audit log: " << path << "\n";
+  std::cout << "Records: " << lines.size() << "\n\n";
+  for (const auto& l : lines) {
+    const std::string t = field_str(l, "type");
+    const std::string dec = field_str(l, "decision");
+    const std::string host = field_str(l, "host");
+    const int port = std::atoi(field_str(l, "port").c_str());
+    const std::string reason = field_str(l, "reason");
+    if (t == "net.connect") {
+      std::cout << "  [" << dec << "] " << host;
+      if (port > 0) std::cout << ":" << port;
+      if (!reason.empty()) std::cout << "  (" << reason << ")";
+      std::cout << "\n";
+    } else if (t == "tool.call") {
+      std::cout << "  tool " << field_str(l, "data") << " -> " << dec << "\n";
+    } else if (t == "proc.exec") {
+      std::cout << "  exec " << field_str(l, "data") << "\n";
+    } else if (t == "proc.exit") {
+      std::cout << "  exit " << field_str(l, "data") << "\n";
+    } else if (t == "file.delete" || t == "file.write") {
+      std::cout << "  " << t << " " << field_str(l, "data") << "\n";
+    } else if (t == "net.confine") {
+      std::cout << "  confined via " << field_str(l, "data") << "\n";
+    } else {
+      std::cout << "  " << t << "\n";
+    }
+  }
+  std::cout << "\nChain verification:\n";
+  // Re-run verify logic by calling cmd_verify on the same path (prints result).
+  return cmd_verify(path, "");
+}
+
+static int cmd_demo() {
+  char tmpl[] = "/tmp/agentweir-demo-XXXXXX";
+  char* d = mkdtemp(tmpl);
+  if (!d) { std::perror("mkdtemp"); return 2; }
+  std::string dir = d;
+  // starter policy: allow localhost only
+  {
+    std::ofstream f(dir + "/policy.conf");
+    f << "mode = enforce\nallow = localhost\nallow = 127.0.0.1\n";
+  }
+  // a file to read
+  {
+    std::ofstream f(dir + "/note.txt");
+    f << "hello from agentweir demo\n";
+  }
+  std::string log = dir + "/audit.jsonl";
+  // resolve self
+  std::string self = "agentweir";
+#ifdef __linux__
+  char buf[4096];
+  ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf)-1);
+  if (n > 0) { buf[n] = '\0'; self = buf; }
+#elif defined(__APPLE__)
+  // best-effort
+#endif
+  // Write a demo script to avoid shell-quoting issues.
+  {
+    std::ofstream s(dir + "/demo.sh");
+    s << "#!/bin/sh\n";
+    s << "echo reading; cat " << dir << "/note.txt\n";
+    s << "echo writing; echo demo > " << dir << "/out.txt\n";
+    s << "echo deleting; rm -f " << dir << "/out.txt\n";
+    s << "echo network; curl -sS -o /dev/null -m 3 http://example.com || true\n";
+    s << "echo secret; printf 'token=ghp_abcdefghijklmnopqrstuvwxyz0123456789\\n' | " << self << " emit --log " << log << " --agent demo >/dev/null 2>&1 || true\n";
+  }
+  chmod((dir + "/demo.sh").c_str(), 0755);
+  std::string cmd = self + " run --policy " + dir + "/policy.conf --log " + log +
+                    " --watch " + dir + " -- sh " + dir + "/demo.sh";
+  std::cout << "agentweir demo: scratch dir " << dir << "\n";
+  std::cout << "running demo agent...\n";
+  int rc = system(cmd.c_str());
+  (void)rc;
+  std::cout << "\n--- audit summary ---\n";
+  cmd_audit(log);
+  std::cout << "\nscratch dir kept at: " << dir << " (delete when done)\n";
   return 0;
 }
 
@@ -1908,6 +2018,12 @@ int main(int argc, char** argv) {
       return 0;
     }
     if (cmd == "selftest") return cmd_selftest();
+    if (cmd == "init") {
+      std::string path = argc > 2 ? argv[2] : "policy.conf";
+      return cmd_init(path);
+    }
+    if (cmd == "demo") return cmd_demo();
+    if (cmd == "audit") return argc == 3 ? cmd_audit(argv[2]) : usage();
     if (cmd == "__sandbox-init") {
       if (argc < 4) return usage();
       const int fd = std::atoi(argv[2]);

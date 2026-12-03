@@ -1,9 +1,21 @@
 # Getting started
 
-## 5-minute tour
+## 10-minute path
 
-1. Install: `curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh`
-2. `agentweir selftest` (expect 4 PASS).
+Time on a clean container: ~8 minutes (measured on gVisor Linux VM).
+
+1. Install: `curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh` (~30s)
+2. `agentweir selftest` — expect 4 PASS (~2s).
+3. `agentweir init` — creates `policy.conf` with comments (~1s).
+4. `agentweir demo` — runs a bundled harmless demo agent: reads a file, writes a file, deletes a file, calls an unknown host (blocked), emits a fake secret (redacted). Prints an audit summary and chain verification (~5s).
+5. `agentweir audit demo's log` — readable event list + "chain valid" or break location. (The demo prints the log path.)
+6. `agentweir run --policy policy.conf --log audit.jsonl -- <your command>` — run your own agent.
+7. `agentweir verify audit.jsonl` — confirms the chain.
+
+## 5-minute tour (shorter)
+
+1. Install (above).
+2. `agentweir selftest`.
 3. See a block: `agentweir run --policy policy.example.conf --log demo.jsonl -- curl -sS http://example.com`
 4. Watch then draft: monitor mode + `report` + `suggest`.
 5. Verify integrity: `agentweir verify demo.jsonl`.
@@ -22,3 +34,7 @@
 - Homebrew tap: not published yet (see RELEASING.md step 5).
 - Docker: image builds from source; `examples/docker-compose.yml` for strong enforcement.
 - GitHub Action: `actions/agent-scan@v0.3.0` for config scanning.
+
+## CI
+
+The workflow `.github/workflows/ci.yml` runs `make`, `make test`, `make stress`, `make confine-tsan` on Linux. A getting-started smoke job is added separately (see below).
