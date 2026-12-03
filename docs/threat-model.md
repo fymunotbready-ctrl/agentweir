@@ -49,3 +49,27 @@ side channels, supply-chain of the compiler/toolchain.
 | Redaction pattern gaps | Secret leakage | Pattern matching only; no guarantee |
 | macOS confinement experimental | Weak isolation | Docker recommended |
 | No independent review | Unverified claims | HUMAN: hire reviewer |
+
+## Assets
+- Policy files (rules).
+- Audit logs (tamper-evident records).
+- Secrets (API keys, tokens) that must not leak.
+- Agent tool-call arguments (may contain data).
+
+## Trust boundaries
+- Between the wrapped command and AgentWeir (proxy boundary).
+- Between AgentWeir and the network (policy boundary).
+- Between AgentWeir and the cloud (transport boundary).
+- Between org members (authorization boundary).
+
+## Attacker models
+- Malicious or buggy agent trying to bypass policy (in-scope).
+- Attacker with write access to audit log (detectable via chain, not preventable).
+- Attacker on the same host (out of scope for `--confine`).
+- Malicious policy file (out of scope; do not feed untrusted policies).
+
+## Out of scope
+- Filesystem, process, syscall sandboxing.
+- HTTPS content inspection.
+- Protection against host root.
+- macOS/Windows confinement (experimental/unimplemented).

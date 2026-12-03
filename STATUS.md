@@ -7,10 +7,10 @@ M1 — The 10-minute first experience (init, demo, audit, getting-started, CI sm
 - C++ core: policy engine, proxy, confinement (Linux), audit log, redaction, capture, MCP proxy, questionnaire autopilot.
 - M1: `agentweir init`, `agentweir demo`, `agentweir audit` commands; getting-started 10-min path; CI getting-started smoke job.
 - M2: policy templates (6), `init --template`, `policy check`, `policy explain`; tests.
-- M3 (partial): cloud approval inbox + API + tests; web approvals page; core terminal approval via `approval_tool` policy key (untested e2e).
+- M3: cloud approval inbox + API + tests; web approvals page; core terminal approval via `approval_tool` policy key; e2e timeout-default-deny test passes.
 - M4 (partial): export JSON/CSV endpoint + session detail export links.
 - M5 (partial): GitHub OAuth state+PKCE, org role helper, GITHUB_OAUTH_SETUP.md. Roles not yet enforced on all endpoints.
-- M6: BLOCKED — waiting for target framework list from design partners (per instructions).
+- M6: BLOCKED — waiting for target framework list from design partners (per instructions). Still blocked.
 - M7 (partial): KNOWN_LIMITS, CONTRIBUTING, CODE_OF_CONDUCT, issue templates, DEPLOY, DATA, DEPENDENCY_REPORT pending, release dry run not done.
 - M8 (partial): DEPLOY.md, DATA.md drafted; Stripe/health/logs/backups not implemented.
 - M9 (partial): REVIEW_BRIEF.md, threat model finalized with bypass table; fuzz tests not added.

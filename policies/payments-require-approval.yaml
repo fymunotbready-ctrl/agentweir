@@ -1,5 +1,7 @@
-# payments-require-approval: placeholder. AgentWeir has no approval gate in the
-# core proxy yet (M3). This template documents intent; enforce via your app.
-mode = monitor
+# payments-require-approval: require human approval for payment tool calls.
+mode = enforce
 allow = localhost
 allow = 127.0.0.1
+approval_tool = charge*
+approval_tool = refund*
+approval_tool = payment*
