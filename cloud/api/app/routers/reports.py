@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
@@ -91,3 +92,25 @@ def session_report(session_id: str, user: User = Depends(get_current_user), db: 
         "net_block": sum(1 for e in events if e.event_type == "net.connect" and e.decision == "deny"),
     }
     return {"session_id": session_id, "hosts": hosts, "summary": summary}
+
+
+@router.get("/{session_id}/export")
+def session_export(session_id: str, format: str = "json", user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    s = _get_session(db, user, session_id)
+    events = s.events
+    if format == "csv":
+        import csv, io
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["seq", "ts", "type", "layer", "decision", "host", "port", "reason"])
+        for e in events:
+            w.writerow([e.seq, e.ts, e.event_type, e.layer, e.decision, e.host, e.port, e.reason])
+        return Response(content=buf.getvalue(), media_type="text/csv",
+                       headers={"Content-Disposition": f'attachment; filename="{session_id}.csv"'})
+    import json
+    data = [{"seq": e.seq, "ts": str(e.ts), "type": e.event_type, "layer": e.layer,
+             "decision": e.decision, "host": e.host, "port": e.port, "reason": e.reason,
+             "data": e.data} for e in events]
+    content = json.dumps(data, indent=2, default=str)
+    return Response(content=content, media_type="application/json",
+                   headers={"Content-Disposition": f'attachment; filename="{session_id}.json"'})

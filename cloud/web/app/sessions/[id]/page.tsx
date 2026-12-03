@@ -36,6 +36,11 @@ export default function SessionDetail() {
       </div>
       <h1>{session.name || session.id}</h1>
       <p className="muted">agent: {session.agent || "—"} · events: {session.event_count} · chain: <span className={session.hash_chain_valid ? "badge ok" : "badge bad"}>{session.hash_chain_valid ? "valid" : "INVALID"}</span></p>
+      <div style={{ margin: "8px 0" }}>
+        <a className="btn" href={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/v1/sessions/${id}/export?format=json`} target="_blank">Export JSON</a>{" "}
+        <a className="btn" href={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/v1/sessions/${id}/export?format=csv`} target="_blank">Export CSV</a>
+        <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>verify offline: agentweir verify &lt;file&gt;</span>
+      </div>
 
       {hall && (
         <div className="card">

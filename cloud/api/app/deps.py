@@ -18,3 +18,10 @@ def require_org_member(db: Session, user: User, org_id: str):
     if member is None:
         raise HTTPException(status_code=403, detail="not a member of this organization")
     return org, member
+
+
+def require_org_role(db: Session, user: User, org_id: str, allowed: set):
+    org, member = require_org_member(db, user, org_id)
+    if member.role not in allowed:
+        raise HTTPException(status_code=403, detail="insufficient role")
+    return org, member

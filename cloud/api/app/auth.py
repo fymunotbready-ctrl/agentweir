@@ -42,7 +42,7 @@ def get_current_user(
     return user
 
 
-async def github_oauth_user(code: str) -> dict:
+async def github_oauth_user(code: str, code_verifier: str | None = None) -> dict:
     """Exchange an OAuth code for a GitHub user profile."""
     async with httpx.AsyncClient() as client:
         token_resp = await client.post(
@@ -52,6 +52,7 @@ async def github_oauth_user(code: str) -> dict:
                 "client_secret": settings.GITHUB_CLIENT_SECRET,
                 "code": code,
                 "redirect_uri": settings.GITHUB_OAUTH_REDIRECT,
+                **({"code_verifier": code_verifier} if code_verifier else {}),
             },
             headers={"Accept": "application/json"},
         )
