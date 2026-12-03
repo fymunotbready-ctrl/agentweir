@@ -10,6 +10,10 @@ M1 — The 10-minute first experience (init, demo, audit, getting-started, CI sm
 - M3 (partial): cloud approval inbox + API + tests; web approvals page; core terminal approval via `approval_tool` policy key (untested e2e).
 - M4 (partial): export JSON/CSV endpoint + session detail export links.
 - M5 (partial): GitHub OAuth state+PKCE, org role helper, GITHUB_OAUTH_SETUP.md. Roles not yet enforced on all endpoints.
+- M6: BLOCKED — waiting for target framework list from design partners (per instructions).
+- M7 (partial): KNOWN_LIMITS, CONTRIBUTING, CODE_OF_CONDUCT, issue templates, DEPLOY, DATA, DEPENDENCY_REPORT pending, release dry run not done.
+- M8 (partial): DEPLOY.md, DATA.md drafted; Stripe/health/logs/backups not implemented.
+- M9 (partial): REVIEW_BRIEF.md, threat model finalized with bypass table; fuzz tests not added.
 - Cloud API: auth/orgs/sessions/policies/alerts/billing, plan gating, org summary.
 - Cloud web: dashboard, policies editor, orgs dashboard.
 - Tests: 76 (asan) + 48 (tsan) + 10 (cloud) + red-team 6/6 + bench 300/300.

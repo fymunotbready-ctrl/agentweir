@@ -37,3 +37,15 @@ independent security review and makes no compliance claims.
 
 Filesystem sandboxing, process isolation, HTTPS inspection, root attacker,
 side channels, supply-chain of the compiler/toolchain.
+## Known bypasses and limits (draft)
+
+| Limit | Impact | Mitigation |
+|---|---|---|
+| Proxy env-var bypass (plain `run`) | Network bypass | Use `--confine` on Linux |
+| HTTPS not inspected | Host only, no URL/body | Documented; no claim of content filtering |
+| Unix sockets shared under `--confine` | Local service access | Documented |
+| Audit chain rebuild by full-write attacker | Undetectable without checkpoint | Hold signed checkpoint offline |
+| `deny_tool`/`approval_tool` name filtering | Renamed capability bypass | Documented |
+| Redaction pattern gaps | Secret leakage | Pattern matching only; no guarantee |
+| macOS confinement experimental | Weak isolation | Docker recommended |
+| No independent review | Unverified claims | HUMAN: hire reviewer |
