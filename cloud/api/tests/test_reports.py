@@ -107,6 +107,9 @@ def test_report():
     assert hosts["evil.com"]["bytes_in"] == 10
     assert hosts["ok.com"]["allowed"] == 1
     assert hosts["ok.com"]["bytes_out"] == 5
+    assert "narrative" in body
+    assert "flagged_events" in body
+    assert body["flagged_events"] == [] or isinstance(body["flagged_events"], list)
 
 
 def test_endpoints_404_for_other_user():

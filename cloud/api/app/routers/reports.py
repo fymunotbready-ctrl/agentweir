@@ -4,11 +4,13 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import User, Session as SessionModel, Event
+from app.llm_reviewer import MAX_EVENTS, review_events
 
 router = APIRouter()
 
@@ -91,7 +93,78 @@ def session_report(session_id: str, user: User = Depends(get_current_user), db: 
         "emit": sum(1 for e in events if e.layer == "emit"),
         "net_block": sum(1 for e in events if e.event_type == "net.connect" and e.decision == "deny"),
     }
-    return {"session_id": session_id, "hosts": hosts, "summary": summary}
+
+    # Event-level hall-monitor triggers (links to the events a reviewer should inspect).
+    flagged_events = []
+    for e in events:
+        reasons = []
+        if e.event_type == "net.connect" and e.decision == "deny":
+            reasons.append("blocked network connection")
+        if e.event_type == "tool.call" and e.decision == "deny":
+            reasons.append("denied tool call")
+        if e.event_type == "file.delete":
+            reasons.append("file deletion")
+        if e.layer == "emit":
+            reasons.append("self-reported (best_effort) record")
+        if (e.data or {}).get("large") is True:
+            reasons.append("large file")
+        if reasons:
+            flagged_events.append({"seq": e.seq, "type": e.event_type, "reasons": reasons})
+
+    chain = "valid" if s.hash_chain_valid else "INVALID"
+    host_names = sorted({e.host for e in events if e.host})
+    blocked_hosts = sorted({e.host for e in events if e.event_type == "net.connect" and e.decision == "deny" and e.host})
+    flagged_categories = sorted({r for e in flagged_events for r in e["reasons"]})
+    narrative = (
+        f"Session {session_id} recorded {len(events)} event(s). "
+        f"The agent ran {summary['proc_exec']} command(s), wrote {summary['file_write']} file(s), "
+        f"deleted {summary['file_delete']} file(s), and made {summary['tool_call']} tool call(s) "
+        f"({summary['tool_deny']} denied). "
+        f"It touched {len(host_names)} host(s)" + (f", of which {len(blocked_hosts)} were blocked" if blocked_hosts else "") + ". "
+        f"The audit hash chain is {chain}. "
+    )
+    if flagged_events:
+        narrative += (
+            f"The hall monitor flagged {len(flagged_events)} event(s) in "
+            f"{len(flagged_categories)} categor{'y' if len(flagged_categories) == 1 else 'ies'} "
+            f"({', '.join(flagged_categories)}); see flagged_events for linked sequence numbers. "
+        )
+    else:
+        narrative += "The hall monitor raised no flags. "
+    narrative += "This report is descriptive only and does not change policy or permissions."
+
+    return {
+        "session_id": session_id,
+        "hosts": hosts,
+        "summary": summary,
+        "flagged_events": flagged_events,
+        "narrative": narrative,
+    }
+
+
+@router.get("/{session_id}/review")
+def session_review(session_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    s = _get_session(db, user, session_id)
+    # Bound the read at the database: only the newest events the prompt can hold
+    # are fetched, plus a count so the trace metadata reports the true total.
+    total = db.query(func.count(Event.id)).filter(Event.session_id == s.id).scalar() or 0
+    newest = (
+        db.query(Event)
+        .filter(Event.session_id == s.id)
+        # Ingest stores client-supplied seqs verbatim, so seqs can repeat; break
+        # ties on ingest time and id to make the truncated window deterministic.
+        .order_by(Event.seq.desc(), Event.created_at.desc(), Event.id.desc())
+        .limit(MAX_EVENTS)
+        .all()
+    )
+    events = list(reversed(newest))
+    try:
+        result = review_events(events, total_events=total)
+    except RuntimeError as exc:
+        raise HTTPException(503, str(exc))
+    except Exception as exc:  # noqa: BLE001 - advisory only, never mutate state
+        raise HTTPException(502, f"LLM reviewer failed: {exc}")
+    return {"session_id": session_id, **result}
 
 
 @router.get("/{session_id}/export")

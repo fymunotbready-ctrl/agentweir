@@ -1,39 +1,61 @@
 # STATUS
 
+Last audited: 2026-12-04 (branch `freebuff/425e80901d6c6861929fbac1`).
+
 ## Current milestone
-M1 — The 10-minute first experience (init, demo, audit, getting-started, CI smoke job, recording script done; Docker not testable in this env)
+M3 (supervisor) — deterministic hall monitor, labelled evaluation (`tools/hall_eval.py`) and read-only advisory LLM reviewer done, with mocked tests and input hardening. A live provider call is unverified (no API key configured). M4/M5 largely done. M6 blocked on target-framework list.
+
+## Verified builds and tests (run this audit)
+- `make` (release build): PASS.
+- `make test` (ASan/UBSan): 76 + 37 + 86 + 48 = 247 passed, 0 failed, 0 skipped.
+- `make confine-tsan`: PASS (48/48, 0 skipped in this environment).
+- Cloud API tests (`DATABASE_URL=sqlite:///./test.db SECRET_KEY=test pytest`): 36 passed (16 base + 7 reviewer + 13 hardening/bounding, including empty-session, duplicate-seq and non-contiguous-seq cases).
+- Cloud web build (`npm run build`): PASS (9 static pages).
+- `examples/redteam/run.py ./agentweir`: 6/6 passed.
+- `tests/test_agenttrace.py`: 7/7 passed.
+- `examples/fictional-agent/run_demo.sh`: PASS (14 records, chain valid).
+- `make stress`: PASS (300 concurrent connections, 500 records, chain valid, no sanitizer reports) under ASan and TSan.
 
 ## Done
 - C++ core: policy engine, proxy, confinement (Linux), audit log, redaction, capture, MCP proxy, questionnaire autopilot.
-- M1: `agentweir init`, `agentweir demo`, `agentweir audit` commands; getting-started 10-min path; CI getting-started smoke job.
-- M2: policy templates (6), `init --template`, `policy check`, `policy explain`; tests.
-- M3: cloud approval inbox + API + tests; web approvals page; core terminal approval via `approval_tool` policy key; e2e timeout-default-deny test passes.
-- M4: dashboard timeline + filters (search, agent, outcome, date), export JSON/CSV, public read-only demo mode with seeded data.
+- M1: `agentweir init`, `demo`, `audit`; getting-started 10-min path; CI smoke job. Verified demo passes.
+- M2: 6 policy templates, `init --template`, `policy check`, `policy explain`; tests pass.
+- M3 (partial): deterministic `hall` command, cloud `/hall` endpoint, red-team lab. Terminal approval flow + e2e timeout-default-deny test. Offline labelled evaluation added: `tools/hall_eval.py` computes category precision and event-level recall (missed violations) over `expected_violation` labels (10-event labelled set: 4 category TP, 1 category FP, 6 labelled violations, 2 missed). Read-only advisory LLM trace reviewer added (cloud `/sessions/{id}/review`, `app/llm_reviewer.py`) with mocked tests; cannot loosen rules or grant permissions. Reviewer input is bounded (newest 200 events; 200-char text fields; 1,000-char event data; 60,000-char prompt; 100,000-char model response; output capped at 20 findings / 500-char descriptions / 1,000-char summary) with untrusted-content handling: C0-C1 control, zero-width and bidi characters stripped, `<trace_data>` delimiters neutralized, an explicit untrusted-data system prompt, and finding seqs filtered to seqs actually included. The endpoint also bounds the database read: it counts the session's events and selects only the newest `MAX_EVENTS`, so `trace: {event_count, included_events, truncated}` reports the true total without loading the whole session.
+- M4: dashboard timeline + filters (search, agent, outcome, date), JSON/CSV export, public read-only demo mode with seeded data.
 - M5: GitHub OAuth state+PKCE; roles enforced on org policies, alerts, approvals, member role changes; role tests.
-- M6: BLOCKED — waiting for target framework list from design partners (per instructions). Still blocked.
-- M7 (partial): KNOWN_LIMITS, CONTRIBUTING, CODE_OF_CONDUCT, issue templates, DEPLOY, DATA, DEPENDENCY_REPORT pending, release dry run not done.
-- M8 (partial): DEPLOY.md, DATA.md drafted; Stripe/health/logs/backups not implemented.
-- M9: REVIEW_BRIEF.md, threat model finalized; fuzz tests for policy parser, redaction, audit-chain tamper, proxy malformed input.
-- Cloud API: auth/orgs/sessions/policies/alerts/billing, plan gating, org summary.
-- Cloud web: dashboard, policies editor, orgs dashboard.
-- Tests: 76 (asan) + 48 (tsan) + 10 (cloud) + red-team 6/6 + bench 300/300.
-- Docs: README, SECURITY.md, threat-model (draft), getting-started, macos-confinement, billing-sso-scim.
+- Cloud API: auth/orgs/sessions/policies/alerts/billing, plan gating, org summary, upload, server-side chain linkage check.
+- Cloud web: dashboard, policies editor, orgs, approvals, sessions.
+- AgentTrace module: 7 tests pass.
+- Docs: README, SECURITY.md, threat model (draft), getting-started, capture, log-threat-model, macos-confinement, billing-sso-scim, etc.
 - Install: install.sh, Dockerfile, Homebrew formula (unpublished), GitHub Action scanner.
-- AgentTrace module present (separate product, not integrated).
-- ARCHITECTURE_NOTES.md written.
 
-## Blocked / HUMAN
-- GitHub OAuth app creation (HUMAN).
-- Homebrew tap repo + token (HUMAN).
-- Independent security review (HUMAN).
-- Real billing provider wiring (HUMAN).
-- Target framework list for M6 (HUMAN — waiting).
+## Partial
+- M3: LLM reviewer over traces implemented as read-only advisory endpoint (cloud) with mocked tests; deterministic rules remain authoritative. Only mocked LLM calls are exercised.
+- M3: labelled evaluation of missed violations / false alarms implemented offline (`tools/hall_eval.py`).
+- M4: per-session report now includes plain-language narrative plus flagged event seqs/links (host/summary tables retained).
+- M7: release dry run, dependency report, known limits present but not validated.
+- M8: Stripe/health/logs/backups not implemented (scaffold/docs only).
+- M9: threat model is draft; independent review pending.
 
-## Partly done milestones
-- M1: install path + Docker + run exist; init/demo/audit missing.
-- M7: formula + workflow + SECURITY.md + install.sh exist; dry run not done, dep report/known limits/review brief missing.
-- M9: threat model draft exists; fuzz/review brief missing.
-- M2/M3/M4/M5/M8: not started.
+## Blocked (human)
+- GitHub OAuth app creation.
+- Homebrew tap repo + token.
+- Hosting / deployment target.
+- Independent security review.
+- Target framework list for M6.
+- Real billing provider wiring (Stripe keys).
 
-## Next
-Begin M1: implement `agentweir init`, `agentweir demo`, `agentweir audit`; update getting-started.md; add CI job for getting-started path.
+## Missing
+- Live (non-mocked) LLM reviewer run against a real provider; only mocked calls are tested (no API key configured).
+- Labelled test set + metrics for hall monitor.
+- macOS/Windows confinement (Linux only).
+- HTTPS content inspection (host/port only).
+
+## Known gaps / honest limits
+- Cloud test count is 36, measured in this audit; earlier counts in this file were wrong.
+- Reviewer size limits bound the prompt/model response and the database read (newest `MAX_EVENTS` events + a count); they are not a security guarantee.
+- Prompt-injection handling is defense-in-depth, not a guarantee; review output stays advisory and deterministic rules remain authoritative.
+- `verify_hash_chain` in cloud trusts client hashes and checks linkage only (does not recompute).
+- `--confine` requires unprivileged user namespaces; not available everywhere.
+- Redaction is pattern matching, not a guarantee.
+- No independent security review has occurred.
