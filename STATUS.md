@@ -27,8 +27,9 @@ user / design partners. Not guessed.
 ## Tests
 - `make test`: C++ suites under ASan.
 - `make fuzz`: 220 policy-parser cases; redaction, audit-chain and proxy fuzz.
-- Cloud: 37 pytest tests (api, approvals, billing, reports, roles, hash chain,
-  checkpoint upload verification and its persistence, schema upgrade).
+- Cloud: 39 pytest tests (api, approvals, billing, reports, roles, hash chain,
+  checkpoint upload verification and its persistence, schema upgrade including
+  concurrent startup).
 - `make stress`: 300 concurrent proxy connections under ASan/TSan.
 - Web: `npm run build`.
 
@@ -49,10 +50,13 @@ user / design partners. Not guessed.
   itself rewritten, or one whose HMAC is forged, cannot be checked without the
   writer's key; that stays offline (`agentweir verify LOG --key FILE`).
 - Schema changes go through `create_all` plus an additive column sync at startup
-  (`ensure_schema`): existing databases gain new nullable columns, but dropping,
-  renaming, retyping or backfilling a column still needs a manual migration.
-  There is no Alembic tree, though `alembic` is listed as a dependency and
-  `docs/DEPLOY.md` mentions running migrations.
+  (`ensure_schema`): existing databases gain new nullable columns (or ones with
+  a server default). Workers starting together retry losing "already exists"
+  and lock errors instead of crashing; anything else raises. Dropping, renaming,
+  retyping, backfilling or indexing an existing table still needs a manual
+  migration. There is no Alembic tree, though `alembic` is listed as a
+  dependency and `docs/DEPLOY.md` mentions running migrations. The concurrency
+  guard is tested on SQLite only; no Postgres server was available here.
 - Docker image not runtime-tested here (no Docker available).
 - macOS confinement is experimental and untested on real hardware.
 - Billing/SSO/SCIM are scaffolding only; no provider is wired.

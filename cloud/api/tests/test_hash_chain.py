@@ -11,6 +11,8 @@ import os
 import uuid
 from typing import Optional
 
+import pytest
+
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_smoke.db")
 os.environ.setdefault("SECRET_KEY", "test-secret")
 
@@ -276,6 +278,50 @@ def test_ensure_schema_adds_the_checkpoint_column_to_an_old_database(tmp_path):
     ensure_schema(old)
     assert "checkpoint_valid" in {c["name"] for c in inspect(old).get_columns("sessions")}
     ensure_schema(old)  # re-running is a no-op
+
+
+def test_ensure_schema_survives_workers_starting_at_once(tmp_path):
+    """Two API workers booting together must not crash on the same ALTER TABLE.
+
+    Each worker runs the schema sync against a database that predates the
+    checkpoint column, so every one of them tries to add it (and the missing
+    tables) at the same time.
+    """
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from sqlalchemy import create_engine, inspect, text
+
+    url = f"sqlite:///{tmp_path / 'race.db'}"
+    workers = [
+        create_engine(url, connect_args={"check_same_thread": False, "timeout": 30})
+        for _ in range(8)
+    ]
+    with workers[0].begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE sessions (id VARCHAR PRIMARY KEY, user_id VARCHAR NOT NULL, "
+            "event_count INTEGER, hash_chain_valid BOOLEAN)"
+        ))
+    barrier = threading.Barrier(len(workers))
+
+    def boot(worker):
+        barrier.wait()
+        ensure_schema(worker)
+
+    with ThreadPoolExecutor(max_workers=len(workers)) as pool:
+        list(pool.map(boot, workers))  # raises if any worker crashed
+
+    assert "checkpoint_valid" in {c["name"] for c in inspect(workers[0]).get_columns("sessions")}
+
+
+def test_non_nullable_column_without_a_default_is_refused(tmp_path):
+    """Adding such a column to a non-empty table cannot work; say so clearly."""
+    from sqlalchemy import create_engine, text
+
+    old = create_engine(f"sqlite:///{tmp_path / 'required.db'}")
+    with old.begin() as conn:
+        conn.execute(text("CREATE TABLE sessions (id VARCHAR PRIMARY KEY)"))
+    with pytest.raises(RuntimeError, match="sessions.user_id"):
+        ensure_schema(old)
 
 
 def test_malformed_checkpoint_is_rejected():
