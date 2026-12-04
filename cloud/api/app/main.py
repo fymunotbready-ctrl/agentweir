@@ -28,5 +28,5 @@ app.include_router(approvals.router, prefix="/api/v1/approvals", tags=["approval
 
 @app.on_event("startup")
 def on_startup():
-    from app.database import Base, engine
-    Base.metadata.create_all(bind=engine)
+    from app.database import ensure_schema
+    ensure_schema()

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import User, OrgMember, Approval
+from app.models import User, Approval
 from app.deps import require_org_member
 
 router = APIRouter()
@@ -91,6 +91,10 @@ def decide_approval(
         _, member = require_org_member(db, user, ap.org_id)
         if member.role not in APPROVER_ROLES:
             raise HTTPException(403, "not allowed to approve")
+    elif ap.requested_by != user.id:
+        # A personal approval has no org to check against, so only the user who
+        # asked for it may decide.
+        raise HTTPException(404, "approval not found")
     if ap.status != "pending":
         raise HTTPException(409, f"already {ap.status}")
     now = datetime.now(timezone.utc).replace(tzinfo=None)

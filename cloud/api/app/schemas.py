@@ -65,6 +65,7 @@ class SessionOut(BaseModel):
     ended_at: Optional[datetime] = None
     event_count: int = 0
     hash_chain_valid: bool = True
+    checkpoint_valid: Optional[bool] = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -117,6 +118,7 @@ class LogUploadResult(BaseModel):
     session_id: str
     events_ingested: int
     hash_chain_valid: bool
+    checkpoint_valid: Optional[bool] = None
     hosts: list[str] = []
 
 

@@ -4,13 +4,30 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_user
 from app.database import get_db
-from app.models import User, Organization, Policy
 from app.deps import require_org_member, require_org_role
-
-ADMIN_ROLES = {"owner", "admin"}
+from app.models import Policy, User
 from app.schemas import PolicyCreate, PolicyOut
 
+ADMIN_ROLES = {"owner", "admin"}
+
 router = APIRouter()
+
+
+def _may_access(db: Session, user: User, policy: Policy, roles: set | None = None) -> Policy:
+    """Return the policy if the user may use it, otherwise raise.
+
+    Personal policies belong to their creator. Org policies belong to every
+    member of the org; when ``roles`` is passed the call mutates and the user
+    must hold one of those roles.
+    """
+    if policy.org_id:
+        if roles is None:
+            require_org_member(db, user, policy.org_id)
+        else:
+            require_org_role(db, user, policy.org_id, roles)
+    elif policy.user_id != user.id:
+        raise HTTPException(404, "policy not found")
+    return policy
 
 
 @router.post("", response_model=PolicyOut)
@@ -41,9 +58,9 @@ def list_policies(
 ):
     if org_id:
         require_org_member(db, user, org_id)
-    q = db.query(Policy).filter(Policy.user_id == user.id)
-    if org_id:
-        q = q.filter(Policy.org_id == org_id)
+        q = db.query(Policy).filter(Policy.org_id == org_id)
+    else:
+        q = db.query(Policy).filter(Policy.user_id == user.id)
     return q.order_by(Policy.updated_at.desc()).all()
 
 
@@ -54,9 +71,9 @@ def get_policy(
     db: Session = Depends(get_db),
 ):
     policy = db.get(Policy, policy_id)
-    if policy is None or policy.user_id != user.id:
+    if policy is None:
         raise HTTPException(404, "policy not found")
-    return policy
+    return _may_access(db, user, policy)
 
 
 @router.put("/{policy_id}", response_model=PolicyOut)
@@ -67,12 +84,9 @@ def update_policy(
     db: Session = Depends(get_db),
 ):
     policy = db.get(Policy, policy_id)
-    if policy is None or policy.user_id != user.id:
+    if policy is None:
         raise HTTPException(404, "policy not found")
-    if payload.org_id and payload.org_id != policy.org_id:
-        require_org_role(db, user, payload.org_id, ADMIN_ROLES)
-    if policy.org_id:
-        require_org_role(db, user, policy.org_id, ADMIN_ROLES)
+    _may_access(db, user, policy, ADMIN_ROLES)
     policy.name = payload.name
     policy.content = payload.content
     policy.version += 1
@@ -88,10 +102,9 @@ def delete_policy(
     db: Session = Depends(get_db),
 ):
     policy = db.get(Policy, policy_id)
-    if policy is None or policy.user_id != user.id:
+    if policy is None:
         raise HTTPException(404, "policy not found")
-    if policy.org_id:
-        require_org_role(db, user, policy.org_id, ADMIN_ROLES)
+    _may_access(db, user, policy, ADMIN_ROLES)
     db.delete(policy)
     db.commit()
     return {"deleted": True}

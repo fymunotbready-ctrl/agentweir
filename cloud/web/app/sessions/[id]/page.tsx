@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { downloadExport } from "../../lib/download";
 
 export default function SessionDetail() {
   const params = useParams();
@@ -35,10 +36,16 @@ export default function SessionDetail() {
         <a href="/policies">Policies</a>
       </div>
       <h1>{session.name || session.id}</h1>
-      <p className="muted">agent: {session.agent || "—"} · events: {session.event_count} · chain: <span className={session.hash_chain_valid ? "badge ok" : "badge bad"}>{session.hash_chain_valid ? "valid" : "INVALID"}</span></p>
+      <p className="muted">
+        agent: {session.agent || "—"} · events: {session.event_count} · chain:{" "}
+        <span className={session.hash_chain_valid ? "badge ok" : "badge bad"}>{session.hash_chain_valid ? "valid" : "INVALID"}</span>
+        {session.checkpoint_valid !== null && session.checkpoint_valid !== undefined && (
+          <> · checkpoint: <span className={session.checkpoint_valid ? "badge ok" : "badge bad"}>{session.checkpoint_valid ? "matches" : "MISMATCH"}</span></>
+        )}
+      </p>
       <div style={{ margin: "8px 0" }}>
-        <a className="btn" href={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/v1/sessions/${id}/export?format=json`} target="_blank">Export JSON</a>{" "}
-        <a className="btn" href={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/v1/sessions/${id}/export?format=csv`} target="_blank">Export CSV</a>
+        <button className="btn" onClick={() => downloadExport(id, "json").catch((e) => setError(String(e)))}>Export JSON</button>{" "}
+        <button className="btn" onClick={() => downloadExport(id, "csv").catch((e) => setError(String(e)))}>Export CSV</button>
         <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>verify offline: agentweir verify &lt;file&gt;</span>
       </div>
 

@@ -1,39 +1,63 @@
 # STATUS
 
+Last updated: 2026-12-04
+
 ## Current milestone
-M1 — The 10-minute first experience (init, demo, audit, getting-started, CI smoke job, recording script done; Docker not testable in this env)
+M6 — integration guides. BLOCKED: waiting for the target framework list from the
+user / design partners. Not guessed.
 
 ## Done
-- C++ core: policy engine, proxy, confinement (Linux), audit log, redaction, capture, MCP proxy, questionnaire autopilot.
-- M1: `agentweir init`, `agentweir demo`, `agentweir audit` commands; getting-started 10-min path; CI getting-started smoke job.
-- M2: policy templates (6), `init --template`, `policy check`, `policy explain`; tests.
-- M3: cloud approval inbox + API + tests; web approvals page; core terminal approval via `approval_tool` policy key; e2e timeout-default-deny test passes.
-- M4: dashboard timeline + filters (search, agent, outcome, date), export JSON/CSV, public read-only demo mode with seeded data.
-- M5: GitHub OAuth state+PKCE; roles enforced on org policies, alerts, approvals, member role changes; role tests.
-- M6: BLOCKED — waiting for target framework list from design partners (per instructions). Still blocked.
-- M7 (partial): KNOWN_LIMITS, CONTRIBUTING, CODE_OF_CONDUCT, issue templates, DEPLOY, DATA, DEPENDENCY_REPORT pending, release dry run not done.
-- M8 (partial): DEPLOY.md, DATA.md drafted; Stripe/health/logs/backups not implemented.
-- M9: REVIEW_BRIEF.md, threat model finalized; fuzz tests for policy parser, redaction, audit-chain tamper, proxy malformed input.
-- Cloud API: auth/orgs/sessions/policies/alerts/billing, plan gating, org summary.
-- Cloud web: dashboard, policies editor, orgs dashboard.
-- Tests: 76 (asan) + 48 (tsan) + 10 (cloud) + red-team 6/6 + bench 300/300.
-- Docs: README, SECURITY.md, threat-model (draft), getting-started, macos-confinement, billing-sso-scim.
-- Install: install.sh, Dockerfile, Homebrew formula (unpublished), GitHub Action scanner.
-- AgentTrace module present (separate product, not integrated).
-- ARCHITECTURE_NOTES.md written.
+- C++ core: policy engine, proxy, confinement (Linux), audit log, redaction,
+  capture, MCP proxy, questionnaire autopilot.
+- M1: `agentweir init`, `demo`, `audit`; 10-minute getting-started; CI smoke job.
+- M2: six policy templates, `init --template`, `policy check`, `policy explain`.
+- M3: cloud approval inbox (API, web page); core terminal approval via
+  `approval_tool`; timeout defaults to deny.
+- M4: dashboard timeline with search/agent/outcome/date filters, authenticated
+  JSON/CSV export, public read-only demo mode with seeded data.
+- M5: GitHub OAuth with state + PKCE; org roles enforced on org, policy, alert,
+  approval and billing endpoints; role tests.
+- M9: threat model, review brief, fuzz tests (policy parser, redaction, audit
+  chain tamper/truncation, proxy malformed input) wired into `make fuzz` and CI.
+- Stages 0-4, 6, 7 of the launch roadmap: positioning, discovery docs, release
+  workflow, Dockerfile, Homebrew formula script, DEPLOY/DATA docs, Stripe
+  checkout + signed webhook, health check with DB probe, launch/verified/triage
+  docs, paid-tier doc.
+
+## Tests
+- `make test`: C++ suites under ASan.
+- `make fuzz`: 220 policy-parser cases; redaction, audit-chain and proxy fuzz.
+- Cloud: 37 pytest tests (api, approvals, billing, reports, roles, hash chain,
+  checkpoint upload verification and its persistence, schema upgrade).
+- `make stress`: 300 concurrent proxy connections under ASan/TSan.
+- Web: `npm run build`.
 
 ## Blocked / HUMAN
-- GitHub OAuth app creation (HUMAN).
-- Homebrew tap repo + token (HUMAN).
-- Independent security review (HUMAN).
-- Real billing provider wiring (HUMAN).
 - Target framework list for M6 (HUMAN — waiting).
+- GitHub OAuth app creation; Homebrew tap + token; Stripe/domain/hosting
+  accounts; independent security review; trademark/domain; production deploy
+  approval.
 
-## Partly done milestones
-- M1: install path + Docker + run exist; init/demo/audit missing.
-- M7: formula + workflow + SECURITY.md + install.sh exist; dry run not done, dep report/known limits/review brief missing.
-- M9: threat model draft exists; fuzz/review brief missing.
-- M2/M3/M4/M5/M8: not started.
+## Known gaps
+- Dashboard checked in a browser against live seeded sessions (filters,
+  selection, JSON/CSV export); the cloud preview edge blocks `/api/*`, so the
+  panel falls back to read-only demo mode there.
+- Log uploads re-verify the SHA-256 chain server-side, and an uploaded
+  `LOG.checkpoint` is checked against the chain, so a log re-hashed after the
+  checkpoint was written is flagged. Both verdicts are stored on the session
+  and shown beside the chain badge on the session page. A checkpoint that is
+  itself rewritten, or one whose HMAC is forged, cannot be checked without the
+  writer's key; that stays offline (`agentweir verify LOG --key FILE`).
+- Schema changes go through `create_all` plus an additive column sync at startup
+  (`ensure_schema`): existing databases gain new nullable columns, but dropping,
+  renaming, retyping or backfilling a column still needs a manual migration.
+  There is no Alembic tree, though `alembic` is listed as a dependency and
+  `docs/DEPLOY.md` mentions running migrations.
+- Docker image not runtime-tested here (no Docker available).
+- macOS confinement is experimental and untested on real hardware.
+- Billing/SSO/SCIM are scaffolding only; no provider is wired.
+- No independent security review; docs make no certification claims.
 
 ## Next
-Begin M1: implement `agentweir init`, `agentweir demo`, `agentweir audit`; update getting-started.md; add CI job for getting-started path.
+Complete M6 once the framework list arrives. Everything else is awaiting HUMAN
+items above.

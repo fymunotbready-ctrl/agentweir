@@ -73,6 +73,8 @@ class Session(Base):
     ended_at = Column(DateTime(timezone=True), nullable=True)
     event_count = Column(Integer, default=0)
     hash_chain_valid = Column(Boolean, default=True)
+    # None when the upload carried no checkpoint file.
+    checkpoint_valid = Column(Boolean, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now)
 
     user = relationship("User", back_populates="sessions")

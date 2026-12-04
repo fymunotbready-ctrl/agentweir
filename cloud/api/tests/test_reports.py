@@ -7,9 +7,9 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 
 from fastapi.testclient import TestClient
 from app.main import app
-from app.database import Base, engine
+from app.database import ensure_schema
 
-Base.metadata.create_all(bind=engine)
+ensure_schema()
 
 client = TestClient(app)
 

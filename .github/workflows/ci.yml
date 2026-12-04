@@ -26,6 +26,9 @@ jobs:
       - name: Phase 3 confinement under TSan (Linux)
         if: runner.os == 'Linux'
         run: make confine-tsan
+      - name: Fuzz parser, redaction, audit chain and proxy (Linux)
+        if: runner.os == 'Linux'
+        run: make fuzz
       - name: Full test suite (macOS, informational)
         if: runner.os == 'macOS'
         continue-on-error: true

@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { demoSessions, DemoEvent, DemoSession } from "./demoData";
+import { downloadExport } from "../lib/download";
 
 type Session = DemoSession;
 
@@ -45,29 +46,6 @@ export default function Dashboard() {
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => {
-    if (demo || !selected || selected.events.length) return;
-    const token = localStorage.getItem("agentweir_token");
-    if (!token) return;
-    fetch(`${API}/api/v1/sessions/${selected.id}/events?limit=10000`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((r) => r.json())
-      .then((d) => {
-        const events = (Array.isArray(d) ? d : []).map((e: any) => ({
-          id: e.id || `${e.seq}`,
-          ts: e.ts,
-          type: e.type,
-          decision: e.decision,
-          tool: e.tool,
-          host: e.host,
-          reason: e.reason,
-        }));
-        setSelected((cur) => (cur && cur.id === selected.id ? { ...cur, events } : cur));
-      })
-      .catch(() => {});
-  }, [selected?.id, demo]);
-
   const agentOptions = useMemo(
     () => Array.from(new Set(sessions.map((s) => s.agent).filter(Boolean))).sort(),
     [sessions]
@@ -80,16 +58,57 @@ export default function Dashboard() {
       const d = new Date(s.created_at).getTime();
       if (from && d < new Date(from).getTime()) return false;
       if (to && d > new Date(to).getTime() + 86400000) return false;
-      if (outcome !== "all") {
-        const has = s.events?.some((e) => e.decision === outcome);
-        if (!has) return false;
+      // Live sessions load their events only when selected, so an outcome
+      // filter can only rule a session out once we have seen its events.
+      if (outcome !== "all" && s.events?.length) {
+        if (!s.events.some((e) => e.decision === outcome)) return false;
       }
       return true;
     });
   }, [sessions, agent, q, from, to, outcome]);
 
+  // The timeline follows the visible selection: a filter can hide the session
+  // that was selected, in which case the first match is shown instead.
+  const active = useMemo(
+    () => filteredSessions.find((s) => s.id === selected?.id) ?? filteredSessions[0] ?? null,
+    [filteredSessions, selected]
+  );
+
+  // A session can legitimately have no events; without this guard an empty
+  // response would re-render `active` and fetch again forever.
+  const requested = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (demo || !active || active.events.length) return;
+    const id = active.id;
+    if (requested.current.has(id)) return;
+    requested.current.add(id);
+    const token = localStorage.getItem("agentweir_token");
+    if (!token) return;
+    fetch(`${API}/api/v1/sessions/${id}/events?limit=10000`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        const events = (Array.isArray(d) ? d : []).map((e: any) => ({
+          id: e.id || `${e.seq}`,
+          ts: e.ts,
+          type: e.event_type || e.type,
+          decision: e.decision,
+          tool: e.rule || e.tool,
+          host: e.host,
+          reason: e.reason,
+        }));
+        // The timeline is built from `sessions`, so the loaded events have to
+        // land there as well as on the selected copy.
+        setSessions((cur) => cur.map((s) => (s.id === id ? { ...s, events } : s)));
+        setSelected((cur) => (cur && cur.id === id ? { ...cur, events } : cur));
+      })
+      .catch(() => requested.current.delete(id));
+  }, [active, demo]);
+
   const timeline = useMemo(() => {
-    const events: (DemoEvent & { sessionName: string })[] = [];
+    const events: (DemoEvent & { sessionId: string; sessionName: string })[] = [];
     for (const s of filteredSessions) {
       for (const e of s.events || []) {
         if (outcome !== "all" && e.decision !== outcome) continue;
@@ -100,7 +119,7 @@ export default function Dashboard() {
         const d = new Date(e.ts).getTime();
         if (from && d < new Date(from).getTime()) continue;
         if (to && d > new Date(to).getTime() + 86400000) continue;
-        events.push({ ...e, sessionName: s.name || s.id });
+        events.push({ ...e, sessionId: s.id, sessionName: s.name || s.id });
       }
     }
     return events.sort((a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime());
@@ -166,7 +185,7 @@ export default function Dashboard() {
               className="card"
               key={s.id}
               onClick={() => setSelected(s)}
-              style={{ cursor: "pointer", borderColor: selected?.id === s.id ? "var(--accent)" : undefined }}
+              style={{ cursor: "pointer", borderColor: active?.id === s.id ? "var(--accent)" : undefined }}
             >
               <strong>{s.name || s.id}</strong>
               <div className="muted" style={{ fontSize: 12 }}>agent: {s.agent || "—"}</div>
@@ -185,22 +204,22 @@ export default function Dashboard() {
 
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Timeline</h2>
-          {!selected && <p className="muted">Select a session.</p>}
-          {selected && (
+          {!active && <p className="muted">Select a session.</p>}
+          {active && (
             <>
               <p className="muted" style={{ fontSize: 13 }}>
-                {selected.name || selected.id} · {timeline.filter((e) => e.sessionName === (selected.name || selected.id)).length} events shown
+                {active.name || active.id} · {timeline.filter((e) => e.sessionId === active.id).length} events shown
                 {!demo && (
                   <>
                     {" · "}
-                    <a href={`${API}/api/v1/sessions/${selected.id}/export?format=json`} target="_blank" rel="noreferrer">export JSON</a>{" · "}
-                    <a href={`${API}/api/v1/sessions/${selected.id}/export?format=csv`} target="_blank" rel="noreferrer">export CSV</a>
+                    <a href="#" onClick={(ev) => { ev.preventDefault(); void downloadExport(active.id, "json").catch((err) => setError(String(err))); }}>export JSON</a>{" · "}
+                    <a href="#" onClick={(ev) => { ev.preventDefault(); void downloadExport(active.id, "csv").catch((err) => setError(String(err))); }}>export CSV</a>
                   </>
                 )}
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {timeline
-                  .filter((e) => e.sessionName === (selected.name || selected.id))
+                  .filter((e) => e.sessionId === active.id)
                   .map((e) => (
                     <div key={e.id} style={{ display: "flex", gap: 10, alignItems: "baseline", borderBottom: "1px solid rgba(255,255,255,.06)", paddingBottom: 6 }}>
                       <span className="muted" style={{ fontSize: 12, minWidth: 150 }}>
@@ -213,7 +232,7 @@ export default function Dashboard() {
                       <span className="muted" style={{ fontSize: 12 }}>{e.reason}</span>
                     </div>
                   ))}
-                {timeline.filter((e) => e.sessionName === (selected.name || selected.id)).length === 0 && (
+                {timeline.filter((e) => e.sessionId === active.id).length === 0 && (
                   <p className="muted">No events match the filters.</p>
                 )}
               </div>

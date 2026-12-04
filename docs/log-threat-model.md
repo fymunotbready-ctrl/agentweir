@@ -90,6 +90,13 @@ agentweir verify audit.jsonl --key ~/.config/agentweir/log.key
 - Without `--key`, `verify` still checks that the log is at least as long as the
   checkpoint and that record N matches; it cannot tell whether the *checkpoint*
   was rewritten.
+- The cloud API accepts the checkpoint next to the log on upload. It checks that
+  record N is present with the checkpoint's tail hash, which catches a log
+  re-hashed after the checkpoint was taken. It does not check the HMAC (the key
+  stays local and is never uploaded), so a rewrite that also replaces the
+  checkpoint is caught only by `agentweir verify --key` offline. The chain and
+  checkpoint verdicts are stored on the session, so the session page keeps
+  showing them after the upload response is gone.
 
 ## Why the tester should trust the implementation
 

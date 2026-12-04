@@ -21,6 +21,14 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+tmp = tempfile.TemporaryDirectory()
+
 # ---------- redaction ----------
 print("redaction")
 secrets = [
@@ -34,16 +42,18 @@ for s in secrets:
     r = subprocess.run([BIN, "redact"], input=f"hello {s} bye\n", capture_output=True, text=True)
     check(f"redacts {s[:12]}...", r.returncode == 0 and s not in r.stdout, r.stdout[:80])
 
-# random fuzz: output must be valid utf-8 text and never crash
+# random fuzz: must not crash on arbitrary bytes
 random.seed(7)
 blob = "".join(random.choice(string.printable) for _ in range(20000))
 r = subprocess.run([BIN, "redact"], input=blob, capture_output=True, text=True)
 check("redact random blob no crash", r.returncode == 0)
+r = subprocess.run([BIN, "redact"], input=bytes(random.getrandbits(8) for _ in range(20000)),
+                   capture_output=True)
+check("redact random bytes no crash", r.returncode == 0)
 
 # ---------- audit chain tamper ----------
 print("audit chain")
-tmp = tempfile.mkdtemp()
-log = os.path.join(tmp, "audit.jsonl")
+log = os.path.join(tmp.name, "audit.jsonl")
 for i in range(5):
     ev = '{"type":"tool.call","decision":"allow","reason":"r","data":{"tool":"t%d"}}' % i
     r = subprocess.run([BIN, "emit", "--log", log], input=ev, capture_output=True, text=True)
@@ -75,11 +85,11 @@ if len(lines) > 1:
 
 # ---------- proxy malformed input ----------
 print("proxy")
-policy = os.path.join(tmp, "p.conf")
+policy = os.path.join(tmp.name, "p.conf")
 with open(policy, "w") as f:
     f.write("mode = enforce\nallow = example.com\nallow_ports = 80\n")
 
-port = 18999
+port = free_port()
 proc = subprocess.Popen([BIN, "proxy", "--policy", policy, "--listen", f"127.0.0.1:{port}"],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(0.7)
@@ -106,6 +116,7 @@ finally:
         proc.wait(timeout=3)
     except Exception:
         proc.kill()
+    tmp.cleanup()
 
 if failures:
     print("FAILURES:", failures)

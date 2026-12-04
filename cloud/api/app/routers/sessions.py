@@ -1,6 +1,7 @@
 """Session endpoints."""
 import hashlib
 import json
+import re
 from collections import defaultdict
 from datetime import datetime
 from typing import Optional
@@ -27,20 +28,94 @@ def _parse_ts(v) -> Optional[datetime]:
         return None
 
 
-def verify_hash_chain(events: list[dict]) -> bool:
-    """Verify the prev/hash chain of uploaded events."""
-    prev = None
-    for ev in sorted(events, key=lambda e: e.get("seq", 0)):
-        if prev is not None and ev.get("prev_hash") not in (None, prev):
-            # Allow first event to have no prev
-            if ev.get("seq", 0) > 1:
-                return False
-        h = ev.get("hash")
-        if h:
-            # Recompute is not possible without knowing exact canonical form;
-            # we trust the client hash but check linkage.
-            prev = h
-    return True
+HASH_TAG = ',"hash":"'
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+def _parse_chain(lines: list[str]) -> Optional[list[tuple[int, str]]]:
+    """Recompute the audit hash chain from the uploaded bytes.
+
+    agentweir hashes each record body (the JSON line without its trailing
+    `,"hash":"<64 hex>"}`) and chains records through `prev`, so the sequence
+    number and link are covered by the hash too. Recomputing here means editing
+    an event and leaving its hash alone is caught on upload, instead of the
+    server trusting whatever `hash` the client supplied.
+
+    Rotated logs may start above seq 1: the first visible record anchors the
+    chain (its own hash is checked, its `prev` cannot be). Returns the
+    (seq, hash) pairs in file order, or None when a record or link is bad.
+    """
+    if not lines:
+        return None
+    chain: list[tuple[int, str]] = []
+    prev: Optional[str] = None
+    expect_seq: Optional[int] = None
+    for line in lines:
+        pos = line.rfind(HASH_TAG)
+        if pos < 0 or len(line) != pos + len(HASH_TAG) + 64 + 2 or not line.endswith('"}'):
+            return None
+        digest = line[pos + len(HASH_TAG):pos + len(HASH_TAG) + 64]
+        if _HEX64.fullmatch(digest) is None:
+            return None
+        body = line[:pos] + "}"
+        if hashlib.sha256(body.encode("utf-8")).hexdigest() != digest:
+            return None
+        try:
+            record = json.loads(body)
+        except json.JSONDecodeError:
+            return None
+        seq = record.get("seq")
+        if not isinstance(seq, int) or isinstance(seq, bool):
+            return None
+        if expect_seq is not None and (seq != expect_seq or record.get("prev") != prev):
+            return None
+        prev = digest
+        expect_seq = seq + 1
+        chain.append((seq, digest))
+    return chain
+
+
+def verify_hash_chain(lines: list[str]) -> bool:
+    """True when every record's hash recomputes and its link/seq are intact."""
+    return _parse_chain(lines) is not None
+
+
+def verify_checkpoint(raw: bytes, lines: list[str]) -> bool:
+    """Check an uploaded `LOG.checkpoint` against the uploaded chain.
+
+    A checkpoint records the chain as it stood when it was written: `seq` is the
+    last record it covers, `last` that record's hash, `count` how many records
+    the written chain held and `ts` when it was taken. We check that record
+    `seq` is present in the upload with that hash, so a log cut short after the
+    checkpoint, or a fully re-hashed rewrite made after it, is caught.
+
+    `count` is informational only: rotation prunes the oldest segments, so a
+    valid upload may hold fewer records than the checkpoint counted.
+
+    An `hmac` in the checkpoint can only be checked with the writer's key, which
+    this endpoint never receives; `agentweir verify LOG --key FILE` does that
+    offline. A rewrite that also corrects the checkpoint is therefore not
+    detectable from these two files alone. See docs/log-threat-model.md.
+    """
+    chain = _parse_chain(lines)
+    if chain is None:
+        return False
+    try:
+        cp = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(cp, dict) or cp.get("v") != 1:
+        return False
+    seq, count, last, ts = cp.get("seq"), cp.get("count"), cp.get("last"), cp.get("ts")
+    if isinstance(seq, bool) or not isinstance(seq, int) or seq < 1:
+        return False
+    if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+        return False
+    if not isinstance(last, str) or _HEX64.fullmatch(last) is None:
+        return False
+    if not isinstance(ts, str) or not ts:
+        return False
+    return any(s == seq and h == last for s, h in chain)
 
 
 @router.post("", response_model=SessionOut)
@@ -149,16 +224,26 @@ def get_hosts(
 @router.post("/upload", response_model=LogUploadResult)
 async def upload_log(
     file: UploadFile = File(...),
+    checkpoint: Optional[UploadFile] = File(None),
     name: Optional[str] = Form(None),
     agent: Optional[str] = Form(None),
     org_id: Optional[str] = Form(None),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Upload a JSONL audit log produced by agentweir."""
+    """Upload a JSONL audit log produced by agentweir.
+
+    An optional `checkpoint` file (`LOG.checkpoint`, from `agentweir
+    checkpoint`) is checked against the uploaded chain.
+    """
     raw = await file.read()
     if len(raw) > 25 * 1024 * 1024:
         raise HTTPException(413, "upload too large (max 25 MiB)")
+    checkpoint_raw: Optional[bytes] = None
+    if checkpoint is not None:
+        checkpoint_raw = await checkpoint.read()
+        if len(checkpoint_raw) > 64 * 1024:
+            raise HTTPException(413, "checkpoint too large (max 64 KiB)")
     text = raw.decode("utf-8", errors="replace")
     lines = [ln for ln in text.splitlines() if ln.strip()]
     events_data: list[dict] = []
@@ -220,8 +305,12 @@ async def upload_log(
         db.add(e)
     db.commit()
 
-    chain_valid = verify_hash_chain(events_data)
+    chain_valid = verify_hash_chain(lines)
     session.hash_chain_valid = chain_valid
+    checkpoint_valid: Optional[bool] = None
+    if checkpoint_raw is not None:
+        checkpoint_valid = verify_checkpoint(checkpoint_raw, lines)
+    session.checkpoint_valid = checkpoint_valid
     db.commit()
 
     hosts = sorted({e.get("host") for e in events_data if e.get("host")})
@@ -254,5 +343,6 @@ async def upload_log(
         session_id=session.id,
         events_ingested=len(events_data),
         hash_chain_valid=chain_valid,
+        checkpoint_valid=checkpoint_valid,
         hosts=hosts,
     )

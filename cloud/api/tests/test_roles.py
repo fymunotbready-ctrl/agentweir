@@ -6,9 +6,9 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 
 from fastapi.testclient import TestClient
 from app.main import app
-from app.database import Base, engine
+from app.database import ensure_schema
 
-Base.metadata.create_all(bind=engine)
+ensure_schema()
 client = TestClient(app)
 
 
@@ -25,8 +25,12 @@ def _user():
     return tok, uid
 
 
+def _h(tok):
+    return {"Authorization": f"Bearer {tok}"}
+
+
 def _org(tok):
-    r = client.post("/api/v1/orgs", headers={"Authorization": f"Bearer {tok}"},
+    r = client.post("/api/v1/orgs", headers=_h(tok),
                     json={"name": "O", "slug": "o" + str(uuid.uuid4())[:6]})
     assert r.status_code == 200
     return r.json()["id"]
@@ -46,8 +50,7 @@ def test_member_cannot_create_org_policy():
     member_tok, member_id = _user()
     oid = _org(owner_tok)
     _add_member(oid, member_id, "member")
-    h = {"Authorization": f"Bearer {member_tok}"}
-    r = client.post("/api/v1/policies", headers=h,
+    r = client.post("/api/v1/policies", headers=_h(member_tok),
                     json={"org_id": oid, "name": "p", "content": "mode = enforce"})
     assert r.status_code == 403
 
@@ -57,25 +60,24 @@ def test_admin_can_create_org_policy():
     admin_tok, admin_id = _user()
     oid = _org(owner_tok)
     _add_member(oid, admin_id, "admin")
-    h = {"Authorization": f"Bearer {admin_tok}"}
-    r = client.post("/api/v1/policies", headers=h,
+    r = client.post("/api/v1/policies", headers=_h(admin_tok),
                     json={"org_id": oid, "name": "p", "content": "mode = enforce"})
     assert r.status_code == 200
 
 
-def test_viewer_cannot_create_approval_in_org():
+def test_viewer_can_request_but_cannot_decide_approval():
     owner_tok, _ = _user()
     viewer_tok, viewer_id = _user()
     oid = _org(owner_tok)
     _add_member(oid, viewer_id, "viewer")
-    h = {"Authorization": f"Bearer {viewer_tok}"}
-    # creating an approval requires membership; viewer is a member so it is allowed
-    r = client.post("/api/v1/approvals", headers=h,
+    # a viewer is a member, so requesting approval is allowed
+    r = client.post("/api/v1/approvals", headers=_h(viewer_tok),
                     json={"org_id": oid, "action_type": "tool.call"})
     assert r.status_code == 200
     # but a viewer cannot decide it
     aid = r.json()["id"]
-    r = client.post(f"/api/v1/approvals/{aid}/decide", headers=h, json={"decision": "approved"})
+    r = client.post(f"/api/v1/approvals/{aid}/decide", headers=_h(viewer_tok),
+                    json={"decision": "approved"})
     assert r.status_code == 403
 
 
@@ -87,11 +89,57 @@ def test_only_owner_changes_roles():
     _add_member(oid, admin_id, "admin")
     _add_member(oid, target_id, "member")
     # admin cannot
-    r = client.patch(f"/api/v1/orgs/{oid}/members/{target_id}?role=admin",
-                     headers={"Authorization": f"Bearer {admin_tok}"})
+    r = client.patch(f"/api/v1/orgs/{oid}/members/{target_id}?role=admin", headers=_h(admin_tok))
     assert r.status_code == 403
     # owner can
-    r = client.patch(f"/api/v1/orgs/{oid}/members/{target_id}?role=approver",
-                     headers={"Authorization": f"Bearer {owner_tok}"})
+    r = client.patch(f"/api/v1/orgs/{oid}/members/{target_id}?role=approver", headers=_h(owner_tok))
     assert r.status_code == 200
     assert r.json()["role"] == "approver"
+
+
+def test_non_member_cannot_touch_org_data():
+    owner_tok, _ = _user()
+    outsider_tok, _ = _user()
+    oid = _org(owner_tok)
+    assert client.get(f"/api/v1/orgs/{oid}", headers=_h(outsider_tok)).status_code == 403
+    assert client.get(f"/api/v1/orgs/{oid}/summary", headers=_h(outsider_tok)).status_code == 403
+    assert client.get(f"/api/v1/policies?org_id={oid}", headers=_h(outsider_tok)).status_code == 403
+    assert client.get(f"/api/v1/alerts?org_id={oid}", headers=_h(outsider_tok)).status_code == 403
+    assert client.get(f"/api/v1/approvals?org_id={oid}", headers=_h(outsider_tok)).status_code == 403
+
+
+def test_org_policy_visible_to_members_but_writable_by_admins():
+    owner_tok, _ = _user()
+    admin_tok, admin_id = _user()
+    member_tok, member_id = _user()
+    oid = _org(owner_tok)
+    _add_member(oid, admin_id, "admin")
+    _add_member(oid, member_id, "member")
+    r = client.post("/api/v1/policies", headers=_h(admin_tok),
+                    json={"org_id": oid, "name": "p", "content": "mode = enforce"})
+    pid = r.json()["id"]
+    # members can read
+    assert client.get(f"/api/v1/policies/{pid}", headers=_h(member_tok)).status_code == 200
+    assert any(p["id"] == pid for p in client.get(f"/api/v1/policies?org_id={oid}",
+                                                  headers=_h(member_tok)).json())
+    # but only admins can write
+    r = client.put(f"/api/v1/policies/{pid}", headers=_h(member_tok),
+                   json={"org_id": oid, "name": "p2", "content": "mode = monitor"})
+    assert r.status_code == 403
+    assert client.delete(f"/api/v1/policies/{pid}", headers=_h(member_tok)).status_code == 403
+    assert client.delete(f"/api/v1/policies/{pid}", headers=_h(admin_tok)).status_code == 200
+
+
+def test_personal_approval_only_decidable_by_requester():
+    requester_tok, _ = _user()
+    other_tok, _ = _user()
+    r = client.post("/api/v1/approvals", headers=_h(requester_tok),
+                    json={"action_type": "tool.call"})
+    assert r.status_code == 200
+    aid = r.json()["id"]
+    r = client.post(f"/api/v1/approvals/{aid}/decide", headers=_h(other_tok),
+                    json={"decision": "approved"})
+    assert r.status_code == 404
+    r = client.post(f"/api/v1/approvals/{aid}/decide", headers=_h(requester_tok),
+                    json={"decision": "approved"})
+    assert r.status_code == 200

@@ -38,6 +38,11 @@ test: asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_phase3.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_m2.py ./agentweir-asan
 
+# Malformed-input and tamper tests: policy parser, redaction, audit chain, proxy.
+fuzz: asan
+	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_fuzz_policy.py ./agentweir-asan
+	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_fuzz_surface.py ./agentweir-asan
+
 # Phase 3's confined path under the thread detector. Skips itself (exit 0) on
 # kernels that refuse user namespaces, printing the kernel's reason.
 confine-tsan: tsan

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import User, Alert
-from app.deps import require_org_role
+from app.deps import require_org_member, require_org_role
 
 router = APIRouter()
 
@@ -19,6 +19,7 @@ def list_alerts(
 ):
     q = db.query(Alert).filter(Alert.user_id == user.id)
     if org_id:
+        require_org_member(db, user, org_id)
         q = q.filter(Alert.org_id == org_id)
     rows = q.order_by(Alert.created_at.desc()).limit(limit).all()
     return [

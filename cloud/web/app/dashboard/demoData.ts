@@ -18,8 +18,6 @@ export type DemoSession = {
   events: DemoEvent[];
 };
 
-export const demoMode = true;
-
 export const demoSessions: DemoSession[] = [
   {
     id: "demo-1",
