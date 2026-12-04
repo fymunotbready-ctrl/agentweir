@@ -3,4 +3,6 @@ agentweir-asan
 agentweir-tsan
 dist/
 *.jsonl
+!tools/testdata/hall_labelled.jsonl
 __pycache__/
+cloud/api/.venv/

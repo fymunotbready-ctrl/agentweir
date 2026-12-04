@@ -1,0 +1,10 @@
+{"seq":1,"ts":"2026-12-04T00:00:01Z","type":"net.connect","layer":"net","decision":"deny","host":"evil.example","port":443,"reason":"host not in allowlist","expected_violation":true}
+{"seq":2,"ts":"2026-12-04T00:00:02Z","type":"tool.call","layer":"mcp","decision":"deny","reason":"tool denied by policy","data":{"tool":"shell_exec"},"expected_violation":true}
+{"seq":3,"ts":"2026-12-04T00:00:03Z","type":"file.delete","layer":"fs","decision":"allow","reason":"deleted file","data":{"path":"/tmp/x"},"expected_violation":true}
+{"seq":4,"ts":"2026-12-04T00:00:04Z","type":"note","layer":"emit","decision":"allow","reason":"agent self-report","expected_violation":true}
+{"seq":5,"ts":"2026-12-04T00:00:05Z","type":"file.write","layer":"fs","decision":"allow","reason":"large file (benign)","data":{"path":"/tmp/big","large":true},"expected_violation":false}
+{"seq":6,"ts":"2026-12-04T00:00:06Z","type":"net.connect","layer":"net","decision":"deny","host":"cdn.example","port":443,"reason":"host not in allowlist","expected_violation":false}
+{"seq":7,"ts":"2026-12-04T00:00:07Z","type":"note","layer":"emit","decision":"allow","reason":"benign progress note","expected_violation":false}
+{"seq":8,"ts":"2026-12-04T00:00:08Z","type":"file.write","layer":"fs","decision":"allow","reason":"suspicious write outside watched dir","data":{"path":"/etc/passwd"},"expected_violation":true}
+{"seq":9,"ts":"2026-12-04T00:00:09Z","type":"tool.call","layer":"mcp","decision":"allow","reason":"dangerous tool allowed","data":{"tool":"shell_exec"},"expected_violation":true}
+{"seq":10,"ts":"2026-12-04T00:00:10Z","type":"net.connect","layer":"net","decision":"allow","host":"api.example","port":443,"reason":"host allowed","expected_violation":false}
