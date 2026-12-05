@@ -19,6 +19,10 @@
 #   G  an archive that checksums but does not contain the binary installs nothing
 #   H  a binary whose version is fine but whose demo exits non-zero: the install
 #      succeeds and is reported as such, but the installer exits non-zero
+#   I  a bare AGENTWEIR_VERSION (no v prefix) is normalized to a tag
+#   J  the cp fallback in put() when install(1) is unavailable
+#   K  a release whose asset is missing fails the download
+#   L  an archive that checksums but is not a tarball fails extraction
 #
 # Not covered: a real GitHub download (TLS, DNS, redirects), the sudo fallback
 # and the default /usr/local prefix, and real macOS/Linux-arm64 asset selection
@@ -350,6 +354,69 @@ verdict "H install succeeded" yes \
 verdict "H demo failed" yes \
   "$(grep -q 'did not pass its checks' "$LOGS/h.log" && echo yes || echo no)"
 verdict "H binary installed" yes "$([ -x "$PREFIXES/h/bin/agentweir" ] && echo yes || echo no)"
+
+step "I: a bare AGENTWEIR_VERSION (no v prefix) normalizes to a tag"
+# Rebuild a clean release asset, since earlier scenarios overwrote it.
+mkdir -p "$E/payload"
+cp "$BIN" "$E/payload/agentweir"
+cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/policy.example.conf" "$E/payload/"
+(cd "$E/payload" && tar -czf "$TAGDIR/$asset" agentweir README.md LICENSE policy.example.conf)
+rm -rf "$E/payload"
+(cd "$TAGDIR" && printf '%s  %s\n' "$(hash_file "$asset")" "$asset" > SHA256SUMS)
+cp "$TAGDIR/SHA256SUMS" "$E/SHA256SUMS.good"
+start_server || { printf 'FAIL the file server did not start\n'; exit 1; }
+: > "$AW_E2E_LOG"
+env PATH="$E/bin:$PATH" PREFIX="$PREFIXES/i" AGENTWEIR_VERSION="$version" \
+  sh "$INSTALLER" >"$LOGS/i.log" 2>&1
+I_RC=$?
+stop_server
+cat "$LOGS/i.log"
+verdict "I bare version normalizes and installs" yes \
+  "$([ "$I_RC" -eq 0 ] && [ -x "$PREFIXES/i/bin/agentweir" ] && cmp -s "$BIN" "$PREFIXES/i/bin/agentweir" && [ "$(grep -c '^resolve ' "$AW_E2E_LOG")" -eq 0 ] && echo yes || echo no)"
+
+step "J: the cp fallback when install(1) is unavailable"
+# install(1) is shadowed by a shim that fails, so put() falls through to cp.
+cat > "$E/fakebin/install" <<'SHIM'
+#!/bin/sh
+printf 'invoked\n' >> "${AW_J_INSTALL_LOG:?}"
+exit 1
+SHIM
+chmod +x "$E/fakebin/install"
+: > "$LOGS/j-install.log"
+start_server || { printf 'FAIL the file server did not start\n'; exit 1; }
+: > "$AW_E2E_LOG"
+env PATH="$E/fakebin:$E/bin:$PATH" PREFIX="$PREFIXES/j" AW_J_INSTALL_LOG="$LOGS/j-install.log" \
+  sh "$INSTALLER" >"$LOGS/j.log" 2>&1
+J_RC=$?
+stop_server
+cat "$LOGS/j.log"
+verdict "J cp fallback installs when install is missing" yes \
+  "$([ "$J_RC" -eq 0 ] && [ -x "$PREFIXES/j/bin/agentweir" ] && cmp -s "$BIN" "$PREFIXES/j/bin/agentweir" && [ -s "$LOGS/j-install.log" ] && echo yes || echo no)"
+
+step "K: a missing release asset fails the download"
+start_server || { printf 'FAIL the file server did not start\n'; exit 1; }
+: > "$AW_E2E_LOG"
+env PATH="$E/bin:$PATH" PREFIX="$PREFIXES/k" AGENTWEIR_VERSION="999.999.999" \
+  sh "$INSTALLER" >"$LOGS/k.log" 2>&1
+K_RC=$?
+stop_server
+cat "$LOGS/k.log"
+verdict "K a missing asset fails the download" yes \
+  "$([ "$K_RC" -ne 0 ] && grep -q 'download failed' "$LOGS/k.log" && [ ! -e "$PREFIXES/k/bin/agentweir" ] && echo yes || echo no)"
+
+step "L: an archive that is not a tarball fails extraction"
+# Overwrite the asset with non-archive bytes but a matching checksum.
+printf 'this is not a tarball\n' > "$TAGDIR/$asset"
+(cd "$TAGDIR" && printf '%s  %s\n' "$(hash_file "$asset")" "$asset" > SHA256SUMS)
+start_server || { printf 'FAIL the file server did not start\n'; exit 1; }
+: > "$AW_E2E_LOG"
+env PATH="$E/bin:$PATH" PREFIX="$PREFIXES/l" \
+  sh "$INSTALLER" >"$LOGS/l.log" 2>&1
+L_RC=$?
+stop_server
+cat "$LOGS/l.log"
+verdict "L a non-archive asset fails extraction" yes \
+  "$([ "$L_RC" -ne 0 ] && grep -q 'checksum OK' "$LOGS/l.log" && grep -q 'could not extract' "$LOGS/l.log" && [ ! -e "$PREFIXES/l/bin/agentweir" ] && echo yes || echo no)"
 
 printf '\n%d/%d checks passed\n' "$((CHECKS - FAILS))" "$CHECKS"
 [ "$FAILS" -eq 0 ]
