@@ -14,10 +14,14 @@
 #   B  a tampered SHA256SUMS installs nothing and exits non-zero
 #   C  a pinned AGENTWEIR_VERSION skips the latest lookup
 #   D  the documented `sh -s -- --demo` pipe form
+#   E  an unsupported OS/CPU is refused before any download (uname shimmed)
+#   F  a SHA256SUMS with no entry for this asset installs nothing
+#   G  an archive that checksums but does not contain the binary installs nothing
 #
 # Not covered: a real GitHub download (TLS, DNS, redirects), the sudo fallback
-# and the default /usr/local prefix, and macOS/Linux-arm64 asset selection
-# (matching is done by uname, which is not faked here).
+# and the default /usr/local prefix, and real macOS/Linux-arm64 asset selection
+# (uname is faked only to exercise the platform refusals, never to pick a
+# different asset).
 
 set -u
 
@@ -84,7 +88,7 @@ trap cleanup EXIT HUP INT TERM
 RELEASES="$E/releases"
 PREFIXES="$E/prefix"
 LOGS="$E/logs"
-mkdir -p "$RELEASES" "$PREFIXES" "$LOGS" "$E/bin" || exit 1
+mkdir -p "$RELEASES" "$PREFIXES" "$LOGS" "$E/bin" "$E/fakebin" || exit 1
 : > "$LOGS/server.log"
 
 # The version the built binary reports is the version the release would carry,
@@ -246,6 +250,70 @@ verdict "D piped installer exits 0" 0 "$D_RC"
 verdict "D binary installed" yes "$([ -x "$PREFIXES/d/bin/agentweir" ] && echo yes || echo no)"
 verdict "D demo ran and passed" yes \
   "$(grep -q 'DEMO OK: 6/6' "$LOGS/d.log" && echo yes || echo no)"
+
+step "E: an unsupported platform is refused before any download"
+# install.sh decides the platform from uname, so uname is shimmed here only. A
+# fake platform is the only way to reach these branches on a supported host.
+cat > "$E/fakebin/uname" <<'SHIM'
+#!/bin/sh
+case "$1" in
+  -s) printf '%s\n' "${AW_E2E_UNAME_S:-Linux}" ;;
+  -m) printf '%s\n' "${AW_E2E_UNAME_M:-x86_64}" ;;
+  *) printf '%s\n' "${AW_E2E_UNAME_S:-Linux}" ;;
+esac
+SHIM
+chmod +x "$E/fakebin/uname"
+: > "$AW_E2E_LOG"
+env PATH="$E/fakebin:$E/bin:$PATH" PREFIX="$PREFIXES/e" AW_E2E_UNAME_S="Windows_NT" \
+  sh "$INSTALLER" >"$LOGS/e-os.log" 2>&1
+E_OS_RC=$?
+cat "$LOGS/e-os.log"
+verdict "E an unsupported OS exits non-zero" yes "$([ "$E_OS_RC" -ne 0 ] && echo yes || echo no)"
+verdict "E an unsupported OS is named" yes \
+  "$(grep -q "unsupported OS 'Windows_NT'" "$LOGS/e-os.log" && echo yes || echo no)"
+env PATH="$E/fakebin:$E/bin:$PATH" PREFIX="$PREFIXES/e" AW_E2E_UNAME_M="riscv64" \
+  sh "$INSTALLER" >"$LOGS/e-cpu.log" 2>&1
+E_CPU_RC=$?
+cat "$LOGS/e-cpu.log"
+verdict "E an unsupported CPU exits non-zero" yes "$([ "$E_CPU_RC" -ne 0 ] && echo yes || echo no)"
+verdict "E an unsupported CPU is named" yes \
+  "$(grep -q "unsupported CPU 'riscv64'" "$LOGS/e-cpu.log" && echo yes || echo no)"
+verdict "E neither attempt downloaded anything" 0 \
+  "$(grep -c -e '^resolve ' -e '^fetch ' "$AW_E2E_LOG")"
+verdict "E nothing installed" no "$([ -e "$PREFIXES/e/bin/agentweir" ] && echo yes || echo no)"
+
+step "F: a SHA256SUMS with no entry for this asset"
+# A release that publishes a valid checksum, but only for another platform.
+printf '%s  agentweir-%s-linux-arm64.tar.gz\n' "$(hash_file "$TAGDIR/$asset")" "$tag" \
+  > "$TAGDIR/SHA256SUMS"
+start_server || { printf 'FAIL the file server did not start\n'; exit 1; }
+env PATH="$E/bin:$PATH" PREFIX="$PREFIXES/f" sh "$INSTALLER" >"$LOGS/f.log" 2>&1
+F_RC=$?
+stop_server
+cat "$LOGS/f.log"
+verdict "F installer exits non-zero" yes "$([ "$F_RC" -ne 0 ] && echo yes || echo no)"
+verdict "F message says the checksum is missing" yes \
+  "$(grep -q 'publishes no checksum' "$LOGS/f.log" && echo yes || echo no)"
+verdict "F nothing installed" no "$([ -e "$PREFIXES/f/bin/agentweir" ] && echo yes || echo no)"
+
+step "G: an archive that checksums but has no binary"
+mkdir -p "$E/badpayload"
+cp "$ROOT/README.md" "$ROOT/LICENSE" "$E/badpayload/"
+(cd "$E/badpayload" && tar -czf "$TAGDIR/$asset" README.md LICENSE)
+rm -rf "$E/badpayload"
+(cd "$TAGDIR" && printf '%s  %s\n' "$(hash_file "$asset")" "$asset" > SHA256SUMS)
+start_server || { printf 'FAIL the file server did not start\n'; exit 1; }
+env PATH="$E/bin:$PATH" PREFIX="$PREFIXES/g" sh "$INSTALLER" >"$LOGS/g.log" 2>&1
+G_RC=$?
+stop_server
+cat "$LOGS/g.log"
+verdict "G installer exits non-zero" yes "$([ "$G_RC" -ne 0 ] && echo yes || echo no)"
+# Proves the run reached the archive check, not the checksum one.
+verdict "G the checksum still matched" yes \
+  "$(grep -q 'checksum OK' "$LOGS/g.log" && echo yes || echo no)"
+verdict "G message names the missing binary" yes \
+  "$(grep -q 'did not contain the agentweir binary' "$LOGS/g.log" && echo yes || echo no)"
+verdict "G nothing installed" no "$([ -e "$PREFIXES/g/bin/agentweir" ] && echo yes || echo no)"
 
 printf '\n%d/%d checks passed\n' "$((CHECKS - FAILS))" "$CHECKS"
 [ "$FAILS" -eq 0 ]
