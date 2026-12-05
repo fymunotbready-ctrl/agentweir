@@ -793,13 +793,25 @@ static int cmd_audit(const std::string& path) {
       if (!reason.empty()) std::cout << "  (" << reason << ")";
       std::cout << "\n";
     } else if (t == "tool.call") {
-      std::cout << "  tool " << field_str(l, "data") << " -> " << dec << "\n";
+      // data is an object, so name the tool from inside it when it is there.
+      const std::string tool = field_str(l, "tool");
+      std::cout << "  tool " << (tool.empty() ? std::string("(unnamed)") : tool) << " -> " << dec
+                << "\n";
     } else if (t == "proc.exec") {
-      std::cout << "  exec " << field_str(l, "data") << "\n";
+      std::cout << "  exec";
+      if (!reason.empty()) std::cout << "  (" << reason << ")";
+      std::cout << "\n";
     } else if (t == "proc.exit") {
-      std::cout << "  exit " << field_str(l, "data") << "\n";
+      std::cout << "  exit " << field_num(l, "code");
+      if (!reason.empty()) std::cout << "  (" << reason << ")";
+      std::cout << "\n";
     } else if (t == "file.delete" || t == "file.write") {
-      std::cout << "  " << t << " " << field_str(l, "data") << "\n";
+      // data is an object: name the file, not the object.
+      const std::string path = field_str(l, "path");
+      const std::string change = field_str(l, "change");
+      std::cout << "  " << t << " " << (path.empty() ? std::string("(unknown path)") : path);
+      if (!change.empty()) std::cout << " (" << change << ")";
+      std::cout << "\n";
     } else if (t == "net.confine") {
       std::cout << "  confined via " << field_str(l, "data") << "\n";
     } else {
@@ -811,22 +823,51 @@ static int cmd_audit(const std::string& path) {
   return cmd_verify(path, "");
 }
 
+static bool any_line_has(const std::vector<std::string>& lines, const std::string& needle) {
+  for (const auto& l : lines)
+    if (l.find(needle) != std::string::npos) return true;
+  return false;
+}
+
+static bool any_line_has_all(const std::vector<std::string>& lines,
+                             const std::vector<std::string>& needles) {
+  for (const auto& l : lines) {
+    bool all = true;
+    for (const auto& n : needles) {
+      if (l.find(n) == std::string::npos) { all = false; break; }
+    }
+    if (all) return true;
+  }
+  return false;
+}
+
 static int cmd_demo() {
   char tmpl[] = "/tmp/agentweir-demo-XXXXXX";
   char* d = mkdtemp(tmpl);
   if (!d) { std::perror("mkdtemp"); return 2; }
-  std::string dir = d;
-  // starter policy: allow localhost only
+  const std::string dir = d;
+  const std::string work = dir + "/work";
+  if (::mkdir(work.c_str(), 0755) != 0) { std::perror("mkdir"); return 2; }
+  // The policy and the audit log live outside the watched directory, so file
+  // capture reports the demo's own files and nothing else.
   {
     std::ofstream f(dir + "/policy.conf");
     f << "mode = enforce\nallow = localhost\nallow = 127.0.0.1\n";
   }
   // a file to read
   {
-    std::ofstream f(dir + "/note.txt");
+    std::ofstream f(work + "/note.txt");
     f << "hello from agentweir demo\n";
   }
-  std::string log = dir + "/audit.jsonl";
+  // a pre-existing file to delete: capture diffs a before/after snapshot, so a
+  // file created and removed inside the run would leave no net change to see.
+  {
+    std::ofstream f(work + "/delete-me.txt");
+    f << "the demo agent deletes this file\n";
+  }
+  const std::string log = dir + "/audit.jsonl";
+  // A fake token the agent reports about itself; the log must redact it.
+  const std::string fake_token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
   // resolve self
   std::string self = "agentweir";
 #ifdef __linux__
@@ -838,25 +879,81 @@ static int cmd_demo() {
 #endif
   // Write a demo script to avoid shell-quoting issues.
   {
-    std::ofstream s(dir + "/demo.sh");
+    std::ofstream s(work + "/demo.sh");
     s << "#!/bin/sh\n";
-    s << "echo reading; cat " << dir << "/note.txt\n";
-    s << "echo writing; echo demo > " << dir << "/out.txt\n";
-    s << "echo deleting; rm -f " << dir << "/out.txt\n";
-    s << "echo network; curl -sS -o /dev/null -m 3 http://example.com || true\n";
-    s << "echo secret; printf 'token=ghp_abcdefghijklmnopqrstuvwxyz0123456789\\n' | " << self << " emit --log " << log << " --agent demo >/dev/null 2>&1 || true\n";
+    s << "echo reading; cat " << work << "/note.txt\n";
+    s << "echo writing; echo demo > " << work << "/out.txt\n";
+    s << "echo deleting; rm -f " << work << "/delete-me.txt\n";
+    s << "echo network; curl -sS -o /dev/null -m 3 http://example.com 2>/dev/null || true\n";
   }
-  chmod((dir + "/demo.sh").c_str(), 0755);
-  std::string cmd = self + " run --policy " + dir + "/policy.conf --log " + log +
-                    " --watch " + dir + " -- sh " + dir + "/demo.sh";
+  chmod((work + "/demo.sh").c_str(), 0755);
+  const std::string cmd = self + " run --policy " + dir + "/policy.conf --log " + log +
+                          " --watch " + work + " -- sh " + work + "/demo.sh";
   std::cout << "agentweir demo: scratch dir " << dir << "\n";
   std::cout << "running demo agent...\n";
-  int rc = system(cmd.c_str());
-  (void)rc;
-  std::cout << "\n--- audit summary ---\n";
-  cmd_audit(log);
+  const int rc = system(cmd.c_str());
+  std::cout << "\n";
+  if (rc != 0) std::cerr << "agentweir demo: the demo agent did not run cleanly\n";
+
+  // The agent's own event is emitted after `run` exits, so two processes never
+  // append to the log at once. The fake token is redacted on write.
+  const std::string payload = dir + "/emit.json";
+  {
+    std::ofstream f(payload);
+    f << "{\"type\":\"tool.call\",\"decision\":\"allow\","
+         "\"reason\":\"demo tool call\",\"data\":{\"tool\":\"demo\","
+         "\"note\":\"token="
+      << fake_token << "\"}}";
+  }
+  const std::string ecmd =
+      self + " emit --log " + log + " --agent demo < " + payload + " >/dev/null 2>&1";
+  const int erc = system(ecmd.c_str());
+  if (erc != 0) std::cerr << "agentweir demo: the agent's own event could not be recorded\n";
+
+  std::cout << "--- audit summary ---\n";
+  const int arc = cmd_audit(log);
+
+  // The demo checks its own output: it fails rather than let a new user read a
+  // summary that is missing something the README says it shows.
+  std::vector<std::string> lines;
+  const bool readable = load_verified(log, lines);
+  const bool secret_leaked = any_line_has(lines, fake_token);
+  const std::vector<std::pair<std::string, bool>> checks = {
+      {"audit log verifies and can be read back", readable},
+      {"blocked connection to example.com",
+       any_line_has_all(lines, {"\"type\":\"net.connect\"", "\"host\":\"example.com\"",
+                                "\"decision\":\"deny\""})},
+      {"file created in the watched directory",
+       any_line_has_all(lines, {"\"type\":\"file.write\"", "\"path\":\"out.txt\"",
+                                "\"change\":\"created\""})},
+      {"file deleted from the watched directory",
+       any_line_has_all(lines, {"\"type\":\"file.delete\"", "\"path\":\"delete-me.txt\"",
+                                "\"change\":\"deleted\""})},
+      {"self-reported event from the agent (marked best_effort)",
+       any_line_has_all(lines, {"\"layer\":\"emit\"", "\"confidence\":\"best_effort\""})},
+      {"fake token redacted before it was written",
+       !secret_leaked && any_line_has(lines, "[REDACTED:")},
+  };
+  std::cout << "\n--- demo checks ---\n";
+  int failed = 0;
+  for (const auto& c : checks) {
+    std::cout << (c.second ? "  OK      " : "  MISSING ") << c.first << "\n";
+    if (!c.second) ++failed;
+  }
+  if (failed == 0) {
+    std::cout << "\nDEMO OK: " << checks.size() << "/" << checks.size()
+              << " checks passed\n\n"
+                 "What you just saw: a policy block, a file created and one deleted,\n"
+                 "an event the agent reported about itself, and a secret the log\n"
+                 "redacted before writing. The hash chain covers all of it.\n"
+                 "These records are what agentweir saw through its own vantage point;\n"
+                 "they are not proof of everything the program did.\n";
+  } else {
+    std::cerr << "\nagentweir demo: " << failed << " check(s) failed; the demo"
+                 " did not produce the records it claims. Please report this.\n";
+  }
   std::cout << "\nscratch dir kept at: " << dir << " (delete when done)\n";
-  return 0;
+  return (failed == 0 && arc == 0) ? 0 : 1;
 }
 
 static std::string find_template(const std::string& name) {

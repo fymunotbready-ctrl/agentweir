@@ -2,6 +2,15 @@
 
 Reversible technical decisions made during autonomous work, newest first.
 
+## 2026-12-04 — Make the first-run demo prove what it claims
+- File capture diffs a before/after snapshot of `--watch DIR`, so a file created *and* deleted during the run leaves no net change and is invisible. The demo now deletes a file that exists before the run and keeps the created one, instead of creating and deleting the same file.
+- The audit log and policy live outside the watched directory, so capture reports the demo's own files rather than `audit.jsonl` and its lock.
+- The self-reported `emit` event is written after `run` exits: emitting while `run` is still active meant the record was silently dropped (it was piped through `>/dev/null`), so redaction and `best_effort` were never shown.
+- `agentweir demo` now checks its own log for readability and chain validity, the blocked connection, the created and deleted files, the `emit` record and the redacted token, prints `DEMO OK` or `MISSING ...`, and exits non-zero on failure. It previously exited 0 unconditionally, and CI hid it behind `|| true`.
+- `agentweir audit` printed `file.write `, `exec ` and `exit ` with nothing after them, because those records keep their detail in a `data` object. It now prints the file's path and change, the exit code, and the reason; the demo's summary is where a new user reads those records.
+- `tests/test_demo.py` also exercises `install.sh --help` and its unknown-flag rejection, which is the only part of the installer that can be checked without a published release.
+- `install.sh --demo` runs the demo after a verified install; the installer prints an `export PATH=...` line when `$PREFIX/bin` is not on `PATH`, which is the usual `PREFIX=$HOME/.local` failure.
+
 ## 2026-12-04 — Harden the advisory LLM reviewer (size + untrusted content)
 - Hardened `cloud/api/app/llm_reviewer.py`: trace fields (host, reason, event data) are agent-controlled and sessions can be arbitrarily large.
 - Size limits: only the newest `MAX_EVENTS=200` events are sent; 200 chars per text field; 1,000 chars per serialized `data`; prompt bounded to 60,000 chars by dropping oldest events; model response capped at 100,000 chars; output capped at 20 findings x 500-char descriptions, 1,000-char summary, 50 seqs per finding; request uses `max_tokens=1024`.

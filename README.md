@@ -18,6 +18,12 @@ curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/i
 ```
 Pin a release with `AGENTWEIR_VERSION=v0.3.0`; install without sudo with `PREFIX=$HOME/.local`. It needs `curl`, `tar` and `sha256sum` or `shasum`. Read `install.sh` before piping it into a shell, as with any installer.
 
+Add `--demo` to install and run the demo in one step:
+```
+curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh -s -- --demo
+```
+The binary goes in `/usr/local/bin` (or `$PREFIX/bin`). If that directory is not on your `PATH`, the installer prints the line to add instead of leaving you with `command not found`.
+
 ### From source
 
 Building downloads nothing. It needs a C++17 compiler and `make`.
@@ -50,6 +56,7 @@ make
 ```
 agentweir selftest && agentweir init && agentweir demo
 ```
+The demo runs a harmless local agent and then checks its own audit log: a blocked connection, a file created, a file deleted, an event the agent reported about itself, and a fake token redacted before it was written. It ends with `DEMO OK` and the hash chain check, or with `MISSING ...` and a non-zero exit if any of those records is absent.
 
 ### 1. See a connection get blocked
 The example policy allows only a few package hosts, so a request to `example.com` is blocked:
@@ -106,6 +113,10 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 
 | Command | What it does |
 |---|---|
+| `selftest` | Checks the built-in SHA-256 against known vectors (`4 PASS`) |
+| `init [FILE] [--template NAME]` | Writes a commented starter policy (default `policy.conf`) |
+| `demo` | Runs a harmless local demo agent, then checks the records it produced |
+| `audit LOGFILE` | Readable event list plus chain verification |
 | `run --policy FILE [--log FILE] [--watch DIR] [--confine] -- CMD...` | Runs CMD with its web traffic going through agentweir; `--watch` also records file changes in DIR, `--confine` (Linux) makes the network limit kernel-enforced |
 | `mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER...` | Relays MCP over stdio, records tool calls, enforces `deny_tool` |
 | `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |

@@ -4,10 +4,12 @@
 
 Time on a clean container: ~8 minutes (measured on gVisor Linux VM).
 
-1. Install: `curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh` (~30s)
+1. Install and demo in one command (~30s):
+   `curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh -s -- --demo`
+   Without `--demo` the script only installs; run the rest of these steps yourself. If `$PREFIX/bin` is not on your `PATH`, the installer prints the `export PATH=...` line to add.
 2. `agentweir selftest` — expect 4 PASS (~2s).
 3. `agentweir init` — creates `policy.conf` with comments (~1s).
-4. `agentweir demo` — runs a bundled harmless demo agent: reads a file, writes a file, deletes a file, calls an unknown host (blocked), emits a fake secret (redacted). Prints an audit summary and chain verification (~5s).
+4. `agentweir demo` — runs a bundled harmless demo agent: reads a file, creates one, deletes one, calls an unknown host (blocked), and reports a tool call containing a fake token (redacted). It then checks its own log for those records and prints `DEMO OK` with an audit summary and chain verification (~5s). `MISSING` plus a non-zero exit means the demo did not see what it claims; please report it.
 5. `agentweir audit demo's log` — readable event list + "chain valid" or break location. (The demo prints the log path.)
 6. `agentweir run --policy policy.conf --log audit.jsonl -- <your command>` — run your own agent.
 7. `agentweir verify audit.jsonl` — confirms the chain.
@@ -16,9 +18,10 @@ Time on a clean container: ~8 minutes (measured on gVisor Linux VM).
 
 1. Install (above).
 2. `agentweir selftest`.
-3. See a block: `agentweir run --policy policy.example.conf --log demo.jsonl -- curl -sS http://example.com`
-4. Watch then draft: monitor mode + `report` + `suggest`.
-5. Verify integrity: `agentweir verify demo.jsonl`.
+3. `agentweir demo` — the whole first-run path, with self-checks.
+4. See a block with your own command: `agentweir run --policy policy.example.conf --log demo.jsonl -- curl -sS http://example.com`
+5. Watch then draft: monitor mode + `report` + `suggest`.
+6. Verify integrity: `agentweir verify demo.jsonl`.
 
 ## Onboarding checklist for a new team
 
@@ -37,4 +40,4 @@ Time on a clean container: ~8 minutes (measured on gVisor Linux VM).
 
 ## CI
 
-The workflow `.github/workflows/ci.yml` runs `make`, `make test`, `make stress`, `make confine-tsan` on Linux. A getting-started smoke job is added separately (see below).
+The workflow `.github/workflows/ci.yml` runs `make`, `make test`, `make stress`, `make confine-tsan` on Linux, and `tests/test_demo.py`, which walks this first-run path end to end (selftest, init, demo, its self-checks, audit, verify) and fails if the demo's log is missing any record it claims.

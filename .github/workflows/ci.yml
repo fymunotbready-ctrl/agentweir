@@ -36,19 +36,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: make
-      - name: Getting-started smoke
-        run: |
-          set -e
-          ./agentweir selftest
-          mkdir -p /tmp/scratchpad
-          ./agentweir init /tmp/scratchpad/policy.conf
-          ./agentweir demo >/tmp/scratchpad/demo.out 2>&1 || true
-          cat /tmp/scratchpad/demo.out
-          LOG=$(grep -o '/tmp/agentweir-demo-[A-Za-z0-9]*/audit.jsonl' /tmp/scratchpad/demo.out | head -1)
-          test -n "$LOG"
-          test -f "$LOG"
-          ./agentweir audit "$LOG"
-          ./agentweir verify "$LOG"
+      - name: First-run path (selftest, init, demo, audit, verify)
+        run: python3 tests/test_demo.py ./agentweir
   scanner:
     runs-on: ubuntu-latest
     steps:

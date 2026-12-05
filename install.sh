@@ -21,6 +21,20 @@ PREFIX="${PREFIX:-/usr/local}"
 say() { printf '%s\n' "$*" >&2; }
 die() { say "agentweir install: $*"; exit 1; }
 
+DEMO=0
+for arg in "$@"; do
+  case "$arg" in
+    --demo) DEMO=1 ;;
+    -h|--help)
+      say "usage: install.sh [--demo]"
+      say "  --demo  run the bundled demo agent after installing"
+      say "environment: AGENTWEIR_VERSION (default: latest release), PREFIX (default: /usr/local)"
+      exit 0
+      ;;
+    *) die "unknown argument '$arg' (supported: --demo)" ;;
+  esac
+done
+
 for tool in curl tar; do
   command -v "$tool" >/dev/null 2>&1 || die "missing required tool: $tool"
 done
@@ -100,5 +114,21 @@ fi
 say "installed $dest/agentweir"
 "$dest/agentweir" version || die "the installed binary did not run"
 say ""
-say "Next: agentweir selftest"
+# A non-sudo install usually lands in a directory the shell does not search yet.
+case ":${PATH:-}:" in
+  *":$dest:"*) : ;;
+  *)
+    say "note: $dest is not on your PATH yet. Add it with:"
+    say "  export PATH=\"$dest:\$PATH\""
+    say "  (put that line in your shell profile to keep it)"
+    say ""
+    ;;
+esac
+if [ "$DEMO" = 1 ]; then
+  say "running: $dest/agentweir demo"
+  "$dest/agentweir" demo ||
+    die "installed $dest/agentweir, but the demo did not pass its checks (see the output above)"
+else
+  say "Next: agentweir demo   (a harmless local demo agent; it checks its own log)"
+fi
 say "Note: this is an early prototype, not a sandbox, and not security-reviewed. See the README limits."
