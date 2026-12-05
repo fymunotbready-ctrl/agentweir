@@ -17,6 +17,8 @@
 #   E  an unsupported OS/CPU is refused before any download (uname shimmed)
 #   F  a SHA256SUMS with no entry for this asset installs nothing
 #   G  an archive that checksums but does not contain the binary installs nothing
+#   H  a binary whose version is fine but whose demo exits non-zero: the install
+#      succeeds and is reported as such, but the installer exits non-zero
 #
 # Not covered: a real GitHub download (TLS, DNS, redirects), the sudo fallback
 # and the default /usr/local prefix, and real macOS/Linux-arm64 asset selection
@@ -314,6 +316,40 @@ verdict "G the checksum still matched" yes \
 verdict "G message names the missing binary" yes \
   "$(grep -q 'did not contain the agentweir binary' "$LOGS/g.log" && echo yes || echo no)"
 verdict "G nothing installed" no "$([ -e "$PREFIXES/g/bin/agentweir" ] && echo yes || echo no)"
+
+step "H: a binary whose version works but whose demo fails"
+# Rebuild the asset with a stub: its `version` exits 0 with the release's
+# version (so the post-install version check passes and the install counts as
+# successful), but its `demo` exits non-zero, exercising the installer's
+# `--demo` failure branch without touching install.sh.
+mkdir -p "$E/stub"
+cat > "$E/stub/agentweir" <<STUB
+#!/bin/sh
+case "\$1" in
+  version|--version) printf 'agentweir %s\\n' "$version"; exit 0 ;;
+  demo) exit 1 ;;
+  *) exit 0 ;;
+esac
+STUB
+chmod +x "$E/stub/agentweir"
+mkdir -p "$E/payload"
+cp "$E/stub/agentweir" "$E/payload/agentweir"
+cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/policy.example.conf" "$E/payload/"
+(cd "$E/payload" && tar -czf "$TAGDIR/$asset" agentweir README.md LICENSE policy.example.conf)
+rm -rf "$E/payload"
+(cd "$TAGDIR" && printf '%s  %s\n' "$(hash_file "$asset")" "$asset" > SHA256SUMS)
+start_server || { printf 'FAIL the file server did not start\n'; exit 1; }
+: > "$AW_E2E_LOG"
+env PATH="$E/bin:$PATH" PREFIX="$PREFIXES/h" sh "$INSTALLER" --demo >"$LOGS/h.log" 2>&1
+H_RC=$?
+stop_server
+cat "$LOGS/h.log"
+verdict "H installer exits non-zero" yes "$([ "$H_RC" -ne 0 ] && echo yes || echo no)"
+verdict "H install succeeded" yes \
+  "$(grep -q "installed $PREFIXES/h/bin/agentweir" "$LOGS/h.log" && echo yes || echo no)"
+verdict "H demo failed" yes \
+  "$(grep -q 'did not pass its checks' "$LOGS/h.log" && echo yes || echo no)"
+verdict "H binary installed" yes "$([ -x "$PREFIXES/h/bin/agentweir" ] && echo yes || echo no)"
 
 printf '\n%d/%d checks passed\n' "$((CHECKS - FAILS))" "$CHECKS"
 [ "$FAILS" -eq 0 ]
