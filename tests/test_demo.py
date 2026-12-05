@@ -10,8 +10,8 @@ fail on a wrong demo.
 
     python3 tests/test_demo.py ./agentweir
 
-The installer's `--demo` flag is exercised only for its argument handling: its
-download step needs a published release and the network.
+Only the installer's argument handling is checked here; tests/test_install.sh
+covers its download, checksum and --demo path against a locally served release.
 """
 import json
 import os

@@ -39,6 +39,7 @@ test: asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_m2.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_hall_eval.py
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_demo.py ./agentweir-asan
+	ASAN_OPTIONS=detect_leaks=0 sh tests/test_install.sh ./agentweir-asan
 
 # Phase 3's confined path under the thread detector. Skips itself (exit 0) on
 # kernels that refuse user namespaces, printing the kernel's reason.

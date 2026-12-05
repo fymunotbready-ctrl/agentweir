@@ -38,6 +38,8 @@ jobs:
         run: make
       - name: First-run path (selftest, init, demo, audit, verify)
         run: python3 tests/test_demo.py ./agentweir
+      - name: Installer end to end (local release asset, checksum, demo)
+        run: sh tests/test_install.sh ./agentweir
   scanner:
     runs-on: ubuntu-latest
     steps:

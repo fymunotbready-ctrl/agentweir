@@ -26,7 +26,7 @@
 ### Tooling
 - `tools/agent_scan.py` — read-only scanner for agent/MCP configs.
 - `examples/redteam/run.py` — 6 adversarial scenarios.
-- `tests/` — test_agentweir.py (76), test_log.py, test_phase2.py, test_phase3.py (48), stress.py, bench.py.
+- `tests/` — test_agentweir.py (76), test_log.py, test_phase2.py, test_phase3.py (48), test_demo.py, test_install.sh (offline installer end to end), stress.py, bench.py.
 - `packaging/homebrew/`, `scripts/render-homebrew-formula.sh`, `Dockerfile`, `install.sh`.
 - `.github/workflows/ci.yml`, `release.yml`.
 

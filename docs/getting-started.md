@@ -41,3 +41,5 @@ Time on a clean container: ~8 minutes (measured on gVisor Linux VM).
 ## CI
 
 The workflow `.github/workflows/ci.yml` runs `make`, `make test`, `make stress`, `make confine-tsan` on Linux, and `tests/test_demo.py`, which walks this first-run path end to end (selftest, init, demo, its self-checks, audit, verify) and fails if the demo's log is missing any record it claims.
+
+`tests/test_install.sh` covers the installer without a published release or the network: it builds the release tarball and `SHA256SUMS` the way the release workflow does, serves them locally, and runs `install.sh` against that server for four cases (latest tag with `--demo`, a tampered checksum, a pinned `AGENTWEIR_VERSION`, and the `curl | sh` pipe form). It is part of `make test` and of the CI `getting-started` job.

@@ -1,14 +1,15 @@
 # STATUS
 
-Last audited: 2026-12-04 (branch `freebuff/425e80901d6c6861929fbac1`).
+Last audited: 2026-12-05 (branch `freebuff/425e80901d6c6861929fbac1`).
 
 ## Current milestone
 M3 (supervisor) — deterministic hall monitor, labelled evaluation (`tools/hall_eval.py`) and read-only advisory LLM reviewer done, with mocked tests and input hardening. A live provider call is unverified (no API key configured). M4/M5 largely done. M6 blocked on target-framework list.
 
 ## Verified builds and tests (run this audit)
 - `make` (release build): PASS.
-- `make test` (ASan/UBSan): 76 + 37 + 86 + 48 = 247 passed, 0 failed, 0 skipped, plus `tests/test_hall_eval.py` and `tests/test_demo.py` (18/18 checks).
+- `make test` (ASan/UBSan): 76 + 37 + 86 + 48 = 247 passed, 0 failed, 0 skipped, plus `tests/test_hall_eval.py`, `tests/test_demo.py` (18/18 checks) and `tests/test_install.sh` (17/17 checks).
 - `tests/test_demo.py ./agentweir` (first-run path: selftest, init, demo self-checks, audit, verify, installer flags): 18/18 checks passed.
+- `tests/test_install.sh ./agentweir` (install.sh end to end with no published release: a locally built release tarball and `SHA256SUMS` served over HTTP, latest tag with `--demo`, tampered checksum, pinned `AGENTWEIR_VERSION`, piped stdin form): 17/17 checks passed.
 - `make confine-tsan`: PASS (48/48, 0 skipped in this environment).
 - Cloud API tests (`DATABASE_URL=sqlite:///./test.db SECRET_KEY=test pytest`): 36 passed (16 base + 7 reviewer + 13 hardening/bounding, including empty-session, duplicate-seq and non-contiguous-seq cases).
 - Cloud web build (`npm run build`): PASS (9 static pages).

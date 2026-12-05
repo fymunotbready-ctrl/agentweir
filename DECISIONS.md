@@ -2,13 +2,20 @@
 
 Reversible technical decisions made during autonomous work, newest first.
 
+## 2026-12-05 — Test the real install path on every build, offline
+- `tests/test_install.sh` builds the release tarball and `SHA256SUMS` the way `release.yml` does, serves them from a local HTTP server and puts a `curl` shim earlier on `PATH` that rewrites the installer's GitHub release URLs (including the `/releases/latest` redirect resolution) to that server. `install.sh` is not modified or intercepted in any other way, so its download, checksum, extract and install code runs as written.
+- Scenarios: latest tag with `--demo` into a temp `PREFIX` not on `PATH`, a tampered `SHA256SUMS` (must exit non-zero and install nothing), a pinned `AGENTWEIR_VERSION` (must skip the latest lookup), and the documented `sh -s -- --demo` pipe form. 17 checks; it is part of `make test` and of the CI `getting-started` job.
+- A review pass trimmed it to 17: the installed binary is compared byte-for-byte with the built one instead of also asserting it exists and reports a version, the pipe form no longer repeats the `PATH` hint check, `SHA256SUMS` is built once and restored from a saved copy, the server log is truncated before scenario A so the 404 count is not cumulative, the tar listing is sorted so packaging order is not asserted, and the shim calls the curl found on `PATH` instead of hardcoding `/usr/bin/curl`.
+- The tag, asset name and expected version come from the binary under test (`agentweir version`) and from `uname`, so a release build with `VERSION=` set, or another arch, is covered without editing the test. Platforms `install.sh` refuses (macOS x86_64, unknown OS/arch) skip with a message instead of failing.
+- Still not covered: a real GitHub download (TLS, DNS, redirects), the `sudo` fallback and default `/usr/local` prefix, and the demo-failure message after a successful install.
+
 ## 2026-12-04 — Make the first-run demo prove what it claims
 - File capture diffs a before/after snapshot of `--watch DIR`, so a file created *and* deleted during the run leaves no net change and is invisible. The demo now deletes a file that exists before the run and keeps the created one, instead of creating and deleting the same file.
 - The audit log and policy live outside the watched directory, so capture reports the demo's own files rather than `audit.jsonl` and its lock.
 - The self-reported `emit` event is written after `run` exits: emitting while `run` is still active meant the record was silently dropped (it was piped through `>/dev/null`), so redaction and `best_effort` were never shown.
 - `agentweir demo` now checks its own log for readability and chain validity, the blocked connection, the created and deleted files, the `emit` record and the redacted token, prints `DEMO OK` or `MISSING ...`, and exits non-zero on failure. It previously exited 0 unconditionally, and CI hid it behind `|| true`.
 - `agentweir audit` printed `file.write `, `exec ` and `exit ` with nothing after them, because those records keep their detail in a `data` object. It now prints the file's path and change, the exit code, and the reason; the demo's summary is where a new user reads those records.
-- `tests/test_demo.py` also exercises `install.sh --help` and its unknown-flag rejection, which is the only part of the installer that can be checked without a published release.
+- `tests/test_demo.py` also exercises `install.sh --help` and its unknown-flag rejection. The installer's full path is covered separately by `tests/test_install.sh` (added 2026-12-05), which serves a locally built release asset.
 - `install.sh --demo` runs the demo after a verified install; the installer prints an `export PATH=...` line when `$PREFIX/bin` is not on `PATH`, which is the usual `PREFIX=$HOME/.local` failure.
 
 ## 2026-12-04 — Harden the advisory LLM reviewer (size + untrusted content)
