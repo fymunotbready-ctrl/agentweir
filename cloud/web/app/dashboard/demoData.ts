@@ -66,4 +66,20 @@ export const demoSessions: DemoSession[] = [
       { id: "g4", ts: "2026-12-03T07:40:12Z", type: "tool.call", decision: "deny", tool: "bash", reason: "denied by policy (deny_tool)" },
     ],
   },
+  {
+    id: "demo-4",
+    name: "claude-code session 007",
+    agent: "claude-code",
+    event_count: 6,
+    hash_chain_valid: true,
+    created_at: "2026-12-04T11:00:00Z",
+    events: [
+      { id: "h1", ts: "2026-12-04T11:00:02Z", type: "net.connect", decision: "allow", host: "api.anthropic.com", reason: "host allowed" },
+      { id: "h2", ts: "2026-12-04T11:00:05Z", type: "net.connect", decision: "deny", host: "169.254.169.254", reason: "private/internal address blocked" },
+      { id: "h3", ts: "2026-12-04T11:00:09Z", type: "tool.call", decision: "allow", tool: "read_file", reason: "not denied by policy" },
+      { id: "h4", ts: "2026-12-04T11:00:12Z", type: "tool.call", decision: "deny", tool: "shell_exec", reason: "denied by policy (deny_tool)" },
+      { id: "h5", ts: "2026-12-04T11:00:15Z", type: "file.write", decision: "allow", reason: "write in watched dir" },
+      { id: "h6", ts: "2026-12-04T11:00:20Z", type: "net.connect", decision: "deny", host: "pastebin.com", reason: "host not in allowlist" },
+    ],
+  },
 ];

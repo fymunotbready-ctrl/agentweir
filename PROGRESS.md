@@ -10,3 +10,4 @@ One line per completed task. Append only.
 - 2026-12-06: Phase 5 done (approval reasons + count + audit alert, metadata-IP alert severity, webhook env, alerts test, VERIFIED.md updated).
 - 2026-12-06: Phase 6 done (macOS tested-notes, WSL2 marked untested, agent-evidence action).
 - 2026-12-06: Phase 7 done (threat model review-ready + assumptions, REVIEW_PACKAGE.md, stress 293/7 ASan + 300/0 TSan, confine-tsan 48/0, fuzz passed).
+- 2026-12-06: Phase 8 done (DEMO_SCRIPT.md, demo data refreshed, FINAL_REPORT.md written).

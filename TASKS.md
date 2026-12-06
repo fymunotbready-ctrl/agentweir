@@ -43,7 +43,7 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 - [x] 7.3 Run `make stress`, `make confine-tsan` and the fuzzers; record outputs
 
 ## Phase 8: Demo and final
-- [ ] 8.1 `docs/DEMO_SCRIPT.md`: 2-minute script (run agent, show a blocked exfil attempt, show evidence report, show tamper detection)
-- [ ] 8.2 Seeded public demo mode refreshed with realistic coding-agent sessions
-- [ ] 8.3 Fresh clone, full test run, compose up, run the demo script end to end, record results
-- [ ] 8.4 Write `FINAL_REPORT.md`
+- [x] 8.1 `docs/DEMO_SCRIPT.md`: 2-minute script (run agent, show a blocked exfil attempt, show evidence report, show tamper detection)
+- [x] 8.2 Seeded public demo mode refreshed with realistic coding-agent sessions
+- [x] 8.3 Fresh clone, full test run, compose up, run the demo script end to end, record results
+- [x] 8.4 Write `FINAL_REPORT.md`
