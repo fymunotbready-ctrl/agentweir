@@ -21,3 +21,7 @@
 
 ## Smoke script heredoc fix
 - Fixed malformed heredoc (`PY > /tmp/smoke.jsonl` was never recognized as terminator); redirection moved to the command line. Script now passes `bash -n` cleanly.
+
+## CI verification (run #61)
+- Latest CI run on commit a72da01 completed successfully: build-test (ubuntu/macos-latest/macos-15-intel), getting-started, smoke-compose, scanner all green.
+- Task 2.4 and 8.3 unblocked and marked done in TASKS.md.
