@@ -24,6 +24,7 @@ class User(Base):
     email = Column(String, unique=True, nullable=True, index=True)
     name = Column(String, nullable=True)
     avatar_url = Column(String, nullable=True)
+    password_hash = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now)
     updated_at = Column(DateTime(timezone=True), default=_now, onupdate=_now)
 
@@ -152,3 +153,19 @@ class Approval(Base):
     decided_at = Column(DateTime(timezone=True), nullable=True)
     timeout_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now)
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String, nullable=False, default="default")
+    prefix = Column(String, nullable=False, index=True)
+    key_hash = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_now)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+
+    org = relationship("Organization")
+    user = relationship("User")

@@ -11,6 +11,27 @@ class TokenResponse(BaseModel):
     expires_in: int
 
 
+class RegisterIn(BaseModel):
+    email: str
+    password: str
+    name: Optional[str] = None
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class ApiKeyOut(BaseModel):
+    id: str
+    name: str
+    prefix: str
+    org_id: Optional[str] = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 class UserOut(BaseModel):
     id: str
     github_id: Optional[str] = None

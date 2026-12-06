@@ -8,10 +8,10 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 - [x] 1.3 Grep for overclaims ("secure", "safe", "protects", "compliant") and fix wording; add a test that fails if banned phrases appear in README/UI
 
 ## Phase 2: Dashboard usable without OAuth (OAuth is human-blocked)
-- [ ] 2.1 Add email+password or invite-token login to the cloud API (hashed passwords, rate limits), keep GitHub OAuth as optional
-- [ ] 2.2 Org creation + API key for `agentweir push`, tested end to end
-- [ ] 2.3 Dockerfile for api and web, `docker-compose.yml`, `.env.example`, `docs/DEPLOY.md` (Fly.io/Render/VPS)
-- [ ] 2.4 Smoke script: compose up, push demo log, fetch session from API, verify chain linkage
+- [x] 2.1 Add email+password or invite-token login to the cloud API (hashed passwords, rate limits), keep GitHub OAuth as optional
+- [x] 2.2 Org creation + API key for `agentweir push`, tested end to end
+- [x] 2.3 Dockerfile for api and web, `docker-compose.yml`, `.env.example`, `docs/DEPLOY.md` (Fly.io/Render/VPS)
+- [B] 2.4 Smoke script: compose up, push demo log, fetch session from API, verify chain linkage
 
 ## Phase 3: Wrap a real agent in one command
 - [ ] 3.1 Policy presets: `agentweir init --preset claude-code|codex|cursor|generic` with the hosts each tool legitimately needs (package registries, git hosts, model APIs). Mark every host list "starting point, review it".

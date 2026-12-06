@@ -8,7 +8,9 @@ from app.database import get_db
 from collections import Counter, defaultdict
 from app.models import User, Organization, OrgMember, Session as SessionModel, Event
 from app.deps import require_org_member, require_org_role
-from app.schemas import OrgCreate, OrgOut, OrgMemberOut
+from app.auth import make_api_key, hash_api_key
+from app.models import ApiKey
+from app.schemas import ApiKeyOut, OrgCreate, OrgOut, OrgMemberOut
 
 router = APIRouter()
 
@@ -92,6 +94,49 @@ def set_member_role(
     m.role = role
     db.commit()
     return {"user_id": m.user_id, "role": m.role}
+
+
+@router.post("/{org_id}/api-keys")
+def create_api_key(
+    org_id: str,
+    name: str = "default",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    org, _ = require_org_role(db, user, org_id, {"owner", "admin"})
+    full, prefix, key_hash = make_api_key()
+    key = ApiKey(org_id=org.id, user_id=user.id, name=name, prefix=prefix, key_hash=key_hash)
+    db.add(key)
+    db.commit()
+    db.refresh(key)
+    return {"id": key.id, "name": key.name, "prefix": prefix, "key": full, "created_at": key.created_at}
+
+
+@router.get("/{org_id}/api-keys", response_model=list[ApiKeyOut])
+def list_api_keys(
+    org_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_org_member(db, user, org_id)
+    return db.query(ApiKey).filter(ApiKey.org_id == org_id, ApiKey.revoked_at.is_(None)).all()
+
+
+@router.delete("/{org_id}/api-keys/{key_id}")
+def revoke_api_key(
+    org_id: str,
+    key_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_org_role(db, user, org_id, {"owner", "admin"})
+    key = db.query(ApiKey).filter(ApiKey.id == key_id, ApiKey.org_id == org_id).first()
+    if key is None:
+        raise HTTPException(404, "api key not found")
+    from datetime import datetime, timezone
+    key.revoked_at = datetime.now(timezone.utc)
+    db.commit()
+    return {"revoked": True}
 
 
 @router.get("/{org_id}/summary")
