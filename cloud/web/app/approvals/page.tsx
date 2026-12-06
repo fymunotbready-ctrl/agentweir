@@ -6,6 +6,7 @@ export default function ApprovalsPage() {
   const [error, setError] = useState<string | null>(null);
   const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+  const [pending, setPending] = useState(0);
   const load = () => {
     const token = localStorage.getItem("agentweir_token");
     if (!token) { window.location.href = "/"; return; }
@@ -13,16 +14,19 @@ export default function ApprovalsPage() {
     if (!orgId) { setError("No org selected"); return; }
     fetch(`${api}/api/v1/approvals?org_id=${orgId}`, { headers: { Authorization: `Bearer ${token}` } })
       .then((r) => r.json()).then((d) => setItems(Array.isArray(d) ? d : [])).catch((e) => setError(String(e)));
+    fetch(`${api}/api/v1/approvals/count?org_id=${orgId}&status=pending`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => r.json()).then((d) => setPending(d.count || 0)).catch(() => {});
   };
 
   useEffect(() => { load(); }, []);
 
   const decide = async (id: string, decision: string) => {
+    const reason = window.prompt(`Reason for ${decision} (optional):`) || "";
     const token = localStorage.getItem("agentweir_token")!;
     await fetch(`${api}/api/v1/approvals/${id}/decide`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ decision }),
+      body: JSON.stringify({ decision, reason }),
     });
     load();
   };
@@ -37,6 +41,7 @@ export default function ApprovalsPage() {
         <a href="/approvals">Approvals</a>
       </div>
       <h1>Approval inbox</h1>
+      <p className="muted">Pending: {pending}</p>
       {error && <p style={{ color: "var(--danger)" }}>{error}</p>}
       {items.length === 0 && <p className="muted">No pending approvals.</p>}
       {items.map((a: any) => (

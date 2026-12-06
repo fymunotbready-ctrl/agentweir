@@ -316,13 +316,15 @@ async def upload_log(
     hosts = sorted({e.get("host") for e in events_data if e.get("host")})
     blocked_hosts = sorted({e.get("host") for e in events_data if e.get("host") and e.get("decision") == "deny"})
     if blocked_hosts:
+        meta = [h for h in blocked_hosts if "169.254.169.254" in h or h == "metadata.google.internal"]
         alert = Alert(
             user_id=user.id,
             org_id=org_id,
             session_id=session.id,
             kind="blocked_hosts",
-            severity="warning",
-            message=f"{len(blocked_hosts)} blocked host(s) in session {session.id}: " + ", ".join(blocked_hosts[:10]),
+            severity="critical" if meta else "warning",
+            message=("metadata-IP attempt blocked: " if meta else "") +
+                    f"{len(blocked_hosts)} blocked host(s) in session {session.id}: " + ", ".join(blocked_hosts[:10]),
         )
         db.add(alert)
         db.commit()

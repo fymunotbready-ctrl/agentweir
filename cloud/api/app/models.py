@@ -151,6 +151,7 @@ class Approval(Base):
     requested_by = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     decided_by = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     decided_at = Column(DateTime(timezone=True), nullable=True)
+    decision_reason = Column(Text, nullable=True)
     timeout_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_now)
 

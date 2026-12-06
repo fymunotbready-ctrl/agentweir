@@ -28,9 +28,9 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 - [x] 4.5 Tests: golden-file test for the report; tampered log produces a visible FAILED banner
 
 ## Phase 5: Approvals and alerts that feel real
-- [ ] 5.1 Approval inbox polish: pending count, approve/deny with reason, audit entry for each decision
-- [ ] 5.2 Alert rules (blocked metadata-IP attempt, new host first seen, secret pattern redacted) with webhook/email via env config; stub-server tests
-- [ ] 5.3 Hall monitor: extend the labelled eval set and report precision/recall honestly in `docs/VERIFIED.md`
+- [x] 5.1 Approval inbox polish: pending count, approve/deny with reason, audit entry for each decision
+- [x] 5.2 Alert rules (blocked metadata-IP attempt, new host first seen, secret pattern redacted) with webhook/email via env config; stub-server tests
+- [x] 5.3 Hall monitor: extend the labelled eval set and report precision/recall honestly in `docs/VERIFIED.md`
 
 ## Phase 6: Platform honesty and reach
 - [ ] 6.1 macOS: run what can actually be run; document precisely what was and was not tested

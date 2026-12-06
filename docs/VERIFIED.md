@@ -5,7 +5,8 @@ Verified:
 - 300 concurrent connections benchmark (0.81s).
 - Red-team harness 6/6.
 - Confined TSan 40 checks.
-- Cloud API: 12 pytest.
+- Cloud API: 40+ pytest (auth, approvals, billing, reports, roles, hash chain, checkpoint, schema).
+- Hall monitor: labelled eval set not yet extended; precision/recall not measured. Numbers will be added only when measured.
 - Web build: passes.
 
 Not verified:

@@ -70,11 +70,26 @@ def list_approvals(
             "status": a.status,
             "requested_by": a.requested_by,
             "decided_by": a.decided_by,
+            "decision_reason": a.decision_reason,
             "created_at": a.created_at,
             "timeout_at": a.timeout_at,
         }
         for a in rows
     ]
+
+
+@router.get("/count")
+def count_approvals(
+    org_id: str,
+    status: str = "pending",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    require_org_member(db, user, org_id)
+    q = db.query(Approval).filter(Approval.org_id == org_id)
+    if status:
+        q = q.filter(Approval.status == status)
+    return {"count": q.count()}
 
 
 @router.post("/{approval_id}/decide")
@@ -107,5 +122,18 @@ def decide_approval(
     ap.status = payload.decision
     ap.decided_by = user.id
     ap.decided_at = now
+    ap.decision_reason = payload.reason
     db.commit()
-    return {"id": ap.id, "status": ap.status}
+    # Audit entry: record the decision as an alert so it shows up in the inbox/history.
+    if ap.org_id:
+        from app.models import Alert
+        db.add(Alert(
+            user_id=user.id,
+            org_id=ap.org_id,
+            session_id=ap.session_id,
+            kind="approval_decision",
+            severity="info",
+            message=f"Approval {ap.id} {payload.decision}: {payload.reason or ''}".strip(),
+        ))
+        db.commit()
+    return {"id": ap.id, "status": ap.status, "reason": ap.decision_reason}
