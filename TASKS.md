@@ -38,9 +38,9 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 - [x] 6.3 GitHub Action: add a mode that uploads the evidence report as a build artifact
 
 ## Phase 7: Review readiness
-- [ ] 7.1 Finalize `docs/threat-model.md` (move from draft to review-ready; list assumptions)
-- [ ] 7.2 `docs/REVIEW_PACKAGE.md`: architecture, trust boundaries, how to build/run tests, fuzz targets, known limits, scoped questions for a reviewer
-- [ ] 7.3 Run `make stress`, `make confine-tsan` and the fuzzers; record outputs
+- [x] 7.1 Finalize `docs/threat-model.md` (move from draft to review-ready; list assumptions)
+- [x] 7.2 `docs/REVIEW_PACKAGE.md`: architecture, trust boundaries, how to build/run tests, fuzz targets, known limits, scoped questions for a reviewer
+- [x] 7.3 Run `make stress`, `make confine-tsan` and the fuzzers; record outputs
 
 ## Phase 8: Demo and final
 - [ ] 8.1 `docs/DEMO_SCRIPT.md`: 2-minute script (run agent, show a blocked exfil attempt, show evidence report, show tamper detection)

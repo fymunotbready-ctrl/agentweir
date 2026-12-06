@@ -1,4 +1,4 @@
-# Threat model (draft, pre-review)
+# Threat model (review-ready, pre-review)
 
 This document is a working threat model for agentweir. It is **not** an
 independent security review and makes no compliance claims.
@@ -73,3 +73,12 @@ side channels, supply-chain of the compiler/toolchain.
 - HTTPS content inspection.
 - Protection against host root.
 - macOS/Windows confinement (experimental/unimplemented).
+
+## Assumptions
+
+- The host OS and its root account are trusted; agentweir does not defend against a malicious host.
+- The operator writes the policy correctly; agentweir does not validate that an allowlist is "safe", only that it is syntactically valid.
+- `--confine` is Linux-only and requires unprivileged user namespaces (or root).
+- The audit log's hash chain detects edits/deletions/reordering/removed rotated files, but not a full rebuild or truncation without a signed checkpoint held elsewhere.
+- HTTPS content is not inspected.
+- No independent security review has occurred; this document is for reviewer scoping only.
