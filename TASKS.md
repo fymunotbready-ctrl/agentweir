@@ -21,11 +21,11 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 - [x] 3.5 Try the Node built-in fetch bypass case; make `wrap` warn clearly and recommend `--confine` on Linux/Docker
 
 ## Phase 4: Evidence report (the thing a buyer actually wants)
-- [ ] 4.1 `agentweir evidence <log> --out report.html`: period, agents, hosts contacted, blocked attempts with reasons, human approvals, files changed, chain-verification result, confidence-level breakdown (enforced vs observed vs best_effort)
-- [ ] 4.2 Print-friendly CSS so the browser can save it as PDF
-- [ ] 4.3 Add a limitations section to every report generated automatically (what the log can and cannot prove)
-- [ ] 4.4 Dashboard page that renders the same report per session or per date range
-- [ ] 4.5 Tests: golden-file test for the report; tampered log produces a visible FAILED banner
+- [x] 4.1 `agentweir evidence <log> --out report.html`: period, agents, hosts contacted, blocked attempts with reasons, human approvals, files changed, chain-verification result, confidence-level breakdown (enforced vs observed vs best_effort)
+- [x] 4.2 Print-friendly CSS so the browser can save it as PDF
+- [x] 4.3 Add a limitations section to every report generated automatically (what the log can and cannot prove)
+- [x] 4.4 Dashboard page that renders the same report per session or per date range
+- [x] 4.5 Tests: golden-file test for the report; tampered log produces a visible FAILED banner
 
 ## Phase 5: Approvals and alerts that feel real
 - [ ] 5.1 Approval inbox polish: pending count, approve/deny with reason, audit entry for each decision
