@@ -19,7 +19,7 @@ independent security review and makes no compliance claims.
    at the kernel. It is not confined for files/processes.
 3. Policy author. Trusted to write a correct allowlist. agentweir does not
    validate that an allowlist is "safe", only that it is syntactically valid.
-4. Cloud API. Trusted component; protects data via auth + org membership.
+4. Cloud API. Trusted component; enforces data isolation via auth + org membership.
 
 ## Threats and mitigations
 

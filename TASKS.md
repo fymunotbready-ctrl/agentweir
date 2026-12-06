@@ -1,0 +1,49 @@
+# TASKS
+
+Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md at the start of every loop.
+
+## Phase 1: Positioning cleanup
+- [x] 1.1 Rewrite README top section and `docs/POSITIONING.md` around the positioning sentence. Move MCP, SDK and scanner features below the fold.
+- [x] 1.2 Add a "What this does NOT do" box to README (already in docs; surface it)
+- [x] 1.3 Grep for overclaims ("secure", "safe", "protects", "compliant") and fix wording; add a test that fails if banned phrases appear in README/UI
+
+## Phase 2: Dashboard usable without OAuth (OAuth is human-blocked)
+- [ ] 2.1 Add email+password or invite-token login to the cloud API (hashed passwords, rate limits), keep GitHub OAuth as optional
+- [ ] 2.2 Org creation + API key for `agentweir push`, tested end to end
+- [ ] 2.3 Dockerfile for api and web, `docker-compose.yml`, `.env.example`, `docs/DEPLOY.md` (Fly.io/Render/VPS)
+- [ ] 2.4 Smoke script: compose up, push demo log, fetch session from API, verify chain linkage
+
+## Phase 3: Wrap a real agent in one command
+- [ ] 3.1 Policy presets: `agentweir init --preset claude-code|codex|cursor|generic` with the hosts each tool legitimately needs (package registries, git hosts, model APIs). Mark every host list "starting point, review it".
+- [ ] 3.2 `agentweir wrap -- <agent command>`: monitor-mode first run, then `suggest` to propose an allowlist, then enforce
+- [ ] 3.3 Auto-push to dashboard after a session when an API key is configured (opt-in, never default)
+- [ ] 3.4 Test the whole flow with a scripted fake agent that makes allowed, blocked and private-address requests
+- [ ] 3.5 Try the Node built-in fetch bypass case; make `wrap` warn clearly and recommend `--confine` on Linux/Docker
+
+## Phase 4: Evidence report (the thing a buyer actually wants)
+- [ ] 4.1 `agentweir evidence <log> --out report.html`: period, agents, hosts contacted, blocked attempts with reasons, human approvals, files changed, chain-verification result, confidence-level breakdown (enforced vs observed vs best_effort)
+- [ ] 4.2 Print-friendly CSS so the browser can save it as PDF
+- [ ] 4.3 Add a limitations section to every report generated automatically (what the log can and cannot prove)
+- [ ] 4.4 Dashboard page that renders the same report per session or per date range
+- [ ] 4.5 Tests: golden-file test for the report; tampered log produces a visible FAILED banner
+
+## Phase 5: Approvals and alerts that feel real
+- [ ] 5.1 Approval inbox polish: pending count, approve/deny with reason, audit entry for each decision
+- [ ] 5.2 Alert rules (blocked metadata-IP attempt, new host first seen, secret pattern redacted) with webhook/email via env config; stub-server tests
+- [ ] 5.3 Hall monitor: extend the labelled eval set and report precision/recall honestly in `docs/VERIFIED.md`
+
+## Phase 6: Platform honesty and reach
+- [ ] 6.1 macOS: run what can actually be run; document precisely what was and was not tested
+- [ ] 6.2 Windows: WSL2 instructions marked untested unless you can test them
+- [ ] 6.3 GitHub Action: add a mode that uploads the evidence report as a build artifact
+
+## Phase 7: Review readiness
+- [ ] 7.1 Finalize `docs/threat-model.md` (move from draft to review-ready; list assumptions)
+- [ ] 7.2 `docs/REVIEW_PACKAGE.md`: architecture, trust boundaries, how to build/run tests, fuzz targets, known limits, scoped questions for a reviewer
+- [ ] 7.3 Run `make stress`, `make confine-tsan` and the fuzzers; record outputs
+
+## Phase 8: Demo and final
+- [ ] 8.1 `docs/DEMO_SCRIPT.md`: 2-minute script (run agent, show a blocked exfil attempt, show evidence report, show tamper detection)
+- [ ] 8.2 Seeded public demo mode refreshed with realistic coding-agent sessions
+- [ ] 8.3 Fresh clone, full test run, compose up, run the demo script end to end, record results
+- [ ] 8.4 Write `FINAL_REPORT.md`

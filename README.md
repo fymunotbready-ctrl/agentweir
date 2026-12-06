@@ -1,6 +1,10 @@
 # agentweir
 
-> AgentWeir lets teams control what AI agents can do with their tools, with approvals for risky actions and a tamper-evident audit trail.
+> **Audit evidence and default-deny control for AI coding agents.**
+>
+> AgentWeir records what an AI coding agent connected to, what was blocked, and what a human approved, in a tamper-evident log. It is a default-deny control layer, not a sandbox, and it is not independently security reviewed.
+>
+> **What this does NOT do:** by default `run` relies on proxy env vars (programs that ignore them bypass it; use `--confine` on Linux for kernel enforcement); HTTPS content is not inspected; the audit log detects edits/deletions/reordering but someone with full write access can rebuild or truncate it without a signed checkpoint held elsewhere; `deny_tool` is name filtering; `emit` records agent claims (best_effort), not evidence; not independently security reviewed; no compliance certification. Full list: `docs/KNOWN_LIMITS.md`.
 
 ![ci](https://github.com/fymunotbready-ctrl/agentweir/actions/workflows/ci.yml/badge.svg)
 
