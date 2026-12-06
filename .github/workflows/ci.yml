@@ -52,6 +52,12 @@ jobs:
           test -f "$LOG"
           ./agentweir audit "$LOG"
           ./agentweir verify "$LOG"
+  smoke-compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run compose smoke test
+        run: bash scripts/smoke_compose.sh
   scanner:
     runs-on: ubuntu-latest
     steps:

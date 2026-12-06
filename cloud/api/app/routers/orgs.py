@@ -91,6 +91,13 @@ def set_member_role(
     ).first()
     if m is None:
         raise HTTPException(404, "member not found")
+    # Guard the last owner: an org must always have at least one owner.
+    if m.role == "owner" and role != "owner":
+        owner_count = db.query(OrgMember).filter(
+            OrgMember.org_id == org_id, OrgMember.role == "owner"
+        ).count()
+        if owner_count <= 1:
+            raise HTTPException(409, "cannot remove the last owner")
     m.role = role
     db.commit()
     return {"user_id": m.user_id, "role": m.role}
