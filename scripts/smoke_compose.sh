@@ -47,6 +47,3 @@ curl -fsS "http://localhost:8000/api/v1/sessions/$SID" -H "Authorization: Bearer
   | python3 -c 'import sys,json; d=json.load(sys.stdin); assert d["hash_chain_valid"] is True; print("chain OK")'
 
 echo "SMOKE OK"
-EOF
-chmod +x scripts/smoke_compose.sh
-bash -n scripts/smoke_compose.sh && echo "syntax ok"
