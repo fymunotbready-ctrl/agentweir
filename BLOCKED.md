@@ -14,3 +14,7 @@
 
 ## 2026-12-06 follow-up
 - Attempted to obtain a Docker-capable environment in this sandbox (no root, no docker/podman binary, apt permission denied). Could not run `scripts/smoke_compose.sh` end-to-end. Manual API-flow equivalent (register/upload/chain) passed. Item 2.4 remains blocked pending a Docker-capable runner or human.
+
+## Smoke script fix
+- Fixed bogus `assert [ -n "$SID" ]` (always-true) to `test -n "$SID"` in `scripts/smoke_compose.sh`.
+- Docker still unavailable in this environment; compose end-to-end remains unverified. API flow validated manually.

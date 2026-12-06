@@ -40,7 +40,7 @@ RESP=$(curl -fsS -X POST http://localhost:8000/api/v1/sessions/upload \
   -F "file=@/tmp/smoke.jsonl" -F "name=smoke" -F "agent=test")
 echo "$RESP"
 SID=$(echo "$RESP" | python3 -c 'import sys,json;print(json.load(sys.stdin)["session_id"])')
-assert [ -n "$SID" ]
+test -n "$SID"
 
 # fetch session and check chain flag
 curl -fsS "http://localhost:8000/api/v1/sessions/$SID" -H "Authorization: Bearer $TOKEN" \
