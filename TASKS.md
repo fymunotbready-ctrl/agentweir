@@ -14,11 +14,11 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 - [B] 2.4 Smoke script: compose up, push demo log, fetch session from API, verify chain linkage
 
 ## Phase 3: Wrap a real agent in one command
-- [ ] 3.1 Policy presets: `agentweir init --preset claude-code|codex|cursor|generic` with the hosts each tool legitimately needs (package registries, git hosts, model APIs). Mark every host list "starting point, review it".
-- [ ] 3.2 `agentweir wrap -- <agent command>`: monitor-mode first run, then `suggest` to propose an allowlist, then enforce
-- [ ] 3.3 Auto-push to dashboard after a session when an API key is configured (opt-in, never default)
-- [ ] 3.4 Test the whole flow with a scripted fake agent that makes allowed, blocked and private-address requests
-- [ ] 3.5 Try the Node built-in fetch bypass case; make `wrap` warn clearly and recommend `--confine` on Linux/Docker
+- [x] 3.1 Policy presets: `agentweir init --preset claude-code|codex|cursor|generic` with the hosts each tool legitimately needs (package registries, git hosts, model APIs). Mark every host list "starting point, review it".
+- [x] 3.2 `agentweir wrap -- <agent command>`: monitor-mode first run, then `suggest` to propose an allowlist, then enforce
+- [x] 3.3 Auto-push to dashboard after a session when an API key is configured (opt-in, never default)
+- [x] 3.4 Test the whole flow with a scripted fake agent that makes allowed, blocked and private-address requests
+- [x] 3.5 Try the Node built-in fetch bypass case; make `wrap` warn clearly and recommend `--confine` on Linux/Docker
 
 ## Phase 4: Evidence report (the thing a buyer actually wants)
 - [ ] 4.1 `agentweir evidence <log> --out report.html`: period, agents, hosts contacted, blocked attempts with reasons, human approvals, files changed, chain-verification result, confidence-level breakdown (enforced vs observed vs best_effort)
