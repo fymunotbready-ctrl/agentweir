@@ -54,3 +54,8 @@ secrets.
   does not depend on a deprecated Apple tool.
 - Do not claim the macOS path is secure or equivalent to Linux confinement.
   Label it experimental/unverified in all docs and release notes.
+## What was actually tested here
+
+- Build: compiles with `__APPLE__` defined (CI runs `make` on macOS).
+- Runtime: NOT tested on real macOS hardware in this environment. The `sandbox-exec` path is experimental and deprecated by Apple. Docker is recommended for real isolation.
+- No claim of macOS confinement equivalence to Linux.

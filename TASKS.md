@@ -33,9 +33,9 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 - [x] 5.3 Hall monitor: extend the labelled eval set and report precision/recall honestly in `docs/VERIFIED.md`
 
 ## Phase 6: Platform honesty and reach
-- [ ] 6.1 macOS: run what can actually be run; document precisely what was and was not tested
-- [ ] 6.2 Windows: WSL2 instructions marked untested unless you can test them
-- [ ] 6.3 GitHub Action: add a mode that uploads the evidence report as a build artifact
+- [x] 6.1 macOS: run what can actually be run; document precisely what was and was not tested
+- [x] 6.2 Windows: WSL2 instructions marked untested unless you can test them
+- [x] 6.3 GitHub Action: add a mode that uploads the evidence report as a build artifact
 
 ## Phase 7: Review readiness
 - [ ] 7.1 Finalize `docs/threat-model.md` (move from draft to review-ready; list assumptions)

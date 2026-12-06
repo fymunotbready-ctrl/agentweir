@@ -1,0 +1,35 @@
+name: "agentweir evidence"
+description: "Generate an Agent Activity Evidence Report from an audit log and upload it as a build artifact."
+inputs:
+  log:
+    description: "Path to the audit log (JSONL)"
+    required: true
+  binary:
+    description: "Path to the agentweir binary"
+    default: "agentweir"
+  fail-on-invalid:
+    description: "Fail the job if the log does not verify (true or false)"
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - shell: bash
+      env:
+        LOG: ${{ inputs.log }}
+        BIN: ${{ inputs.binary }}
+        FAIL_ON_INVALID: ${{ inputs.fail-on-invalid }}
+      run: |
+        set +e
+        OUT="$RUNNER_TEMP/agentweir-evidence.html"
+        "$BIN" evidence "$LOG" --out "$OUT"
+        code=$?
+        if [ "$code" -ne 0 ]; then
+          echo "Log failed verification."
+          if [ "$FAIL_ON_INVALID" = "true" ]; then exit "$code"; fi
+        fi
+        echo "REPORT_PATH=$OUT" >> "$GITHUB_ENV"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: agentweir-evidence-report
+        path: ${{ env.REPORT_PATH }}
+EOF
