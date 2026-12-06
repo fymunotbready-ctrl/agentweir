@@ -11,3 +11,6 @@
 
 ## Stress test (resolved)
 - Root cause of ASan flakiness was `kMaxConnections = 256` while the stress test opens 300 concurrent connections. Raised to 1024. ASan now reports 300/300 across 5+ consecutive runs.
+
+## 2026-12-06 follow-up
+- Attempted to obtain a Docker-capable environment in this sandbox (no root, no docker/podman binary, apt permission denied). Could not run `scripts/smoke_compose.sh` end-to-end. Manual API-flow equivalent (register/upload/chain) passed. Item 2.4 remains blocked pending a Docker-capable runner or human.
