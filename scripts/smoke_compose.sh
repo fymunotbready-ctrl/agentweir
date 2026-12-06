@@ -27,12 +27,12 @@ TOKEN=$(curl -fsS -X POST http://localhost:8000/api/v1/auth/register \
   -d "{\"email\":\"$EMAIL\",\"password\":\"password123\"}" | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
 
 # build a tiny valid log
-python3 - <<'PY'
+python3 - <<'PY' > /tmp/smoke.jsonl
 import hashlib, json
 fields = '{"v":2,"seq":1,"type":"net.connect","decision":"allow","host":"example.com","port":443,'
 digest = hashlib.sha256((fields[:-1] + "}").encode()).hexdigest()
 print(fields + '"hash":"' + digest + '"}')
-PY > /tmp/smoke.jsonl
+PY
 
 # push it
 RESP=$(curl -fsS -X POST http://localhost:8000/api/v1/sessions/upload \

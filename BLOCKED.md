@@ -18,3 +18,6 @@
 ## Smoke script fix
 - Fixed bogus `assert [ -n "$SID" ]` (always-true) to `test -n "$SID"` in `scripts/smoke_compose.sh`.
 - Docker still unavailable in this environment; compose end-to-end remains unverified. API flow validated manually.
+
+## Smoke script heredoc fix
+- Fixed malformed heredoc (`PY > /tmp/smoke.jsonl` was never recognized as terminator); redirection moved to the command line. Script now passes `bash -n` cleanly.
