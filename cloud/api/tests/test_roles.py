@@ -143,3 +143,21 @@ def test_personal_approval_only_decidable_by_requester():
     r = client.post(f"/api/v1/approvals/{aid}/decide", headers=_h(requester_tok),
                     json={"decision": "approved"})
     assert r.status_code == 200
+
+
+def test_last_owner_cannot_be_demoted():
+    owner_tok, owner_id = _user()
+    oid = _org(owner_tok)
+    # sole owner cannot demote themselves
+    r = client.patch(f"/api/v1/orgs/{oid}/members/{owner_id}?role=admin", headers=_h(owner_tok))
+    assert r.status_code == 409
+
+    # add a second owner, then the first can be demoted
+    other_tok, other_id = _user()
+    _add_member(oid, other_id, "owner")
+    r = client.patch(f"/api/v1/orgs/{oid}/members/{owner_id}?role=admin", headers=_h(other_tok))
+    assert r.status_code == 200
+    assert r.json()["role"] == "admin"
+    # now demoting the last remaining owner is blocked
+    r = client.patch(f"/api/v1/orgs/{oid}/members/{other_id}?role=admin", headers=_h(other_tok))
+    assert r.status_code == 409

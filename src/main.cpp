@@ -92,7 +92,7 @@ static void record_capture_error(const char* what, const std::exception& e) {
   std::fprintf(stderr, "agentweir: could not record %s: %s\n", what, e.what());
 }
 
-static const int kMaxConnections = 256;
+static const int kMaxConnections = 1024;
 static const int kIdleMs = 120000;
 
 struct Request {
@@ -309,7 +309,7 @@ static Fd make_listener(const std::string& host, int port, int& bound, std::stri
     err = "listen address must be an IPv4 address like 127.0.0.1";
     return Fd();
   }
-  if (::bind(fd.get(), reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || ::listen(fd.get(), 128) != 0) {
+  if (::bind(fd.get(), reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || ::listen(fd.get(), 1024) != 0) {
     err = std::strerror(errno);
     return Fd();
   }
