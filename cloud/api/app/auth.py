@@ -36,6 +36,8 @@ def verify_password(password: str, stored: str | None) -> bool:
     try:
         _, iters, salt_b64, hash_b64 = stored.split("$", 3)
         iterations = int(iters)
+        if iterations < 1 or iterations > 10_000_000:
+            return False
         salt = base64.urlsafe_b64decode(salt_b64 + "=" * (-len(salt_b64) % 4))
         expected = base64.urlsafe_b64decode(hash_b64 + "=" * (-len(hash_b64) % 4))
     except (ValueError, TypeError):

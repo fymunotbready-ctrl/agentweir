@@ -2100,6 +2100,16 @@ static int run_curl(const std::vector<std::string>& args) {
   return -1;
 }
 
+static std::string shell_quote(const std::string& s) {
+  std::string out = "'";
+  for (char c : s) {
+    if (c == '\'') out += "'\\''";
+    else out += c;
+  }
+  out += "'";
+  return out;
+}
+
 static int cmd_wrap(int argc, char** argv) {
   std::string policy, log_path;
   bool confine = false;
@@ -2130,10 +2140,10 @@ static int cmd_wrap(int argc, char** argv) {
   ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
   if (n > 0) { buf[n] = '\0'; self = buf; }
 #endif
-  std::string cmdline = self + " run --policy " + policy + " --log " + log_path;
+  std::string cmdline = shell_quote(self) + " run --policy " + shell_quote(policy) + " --log " + shell_quote(log_path);
   if (confine) cmdline += " --confine";
   cmdline += " --";
-  for (const auto& c : cmd) cmdline += " " + c;
+  for (const auto& c : cmd) cmdline += " " + shell_quote(c);
   std::cout << "agentweir wrap: running in MONITOR mode (logs, does not block)\n";
   std::cout << "warning: Node.js built-in fetch ignores proxy env vars by default; "
                "use --confine on Linux/Docker for kernel enforcement.\n";
@@ -2142,7 +2152,7 @@ static int cmd_wrap(int argc, char** argv) {
   if (auto_push && std::string(auto_push) == "1") {
     std::string tok = env_or("AGENTWEIR_TOKEN", "");
     if (!tok.empty()) {
-      std::string pushcmd = self + " push --log " + log_path + " --token " + tok;
+      std::string pushcmd = shell_quote(self) + " push --log " + shell_quote(log_path) + " --token " + shell_quote(tok);
       const char* api = std::getenv("AGENTWEIR_API");
       if (api) pushcmd += std::string(" --api ") + api;
       std::cout << "auto-push enabled: uploading session...\n";
