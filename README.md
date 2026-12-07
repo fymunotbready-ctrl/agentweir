@@ -12,7 +12,7 @@
 
 Records which servers a program connects to, helps you turn that record into an allowlist, and blocks everything else. Built for AI agents and coding assistants; works with any program that respects proxy settings.
 
-**How it relates to commercial agent-security platforms.** Zenity, Clutch, Entro, Reco, Hush and Asymptote sell enterprise consoles that connect to your SaaS, cloud and identity providers through APIs, priced per discovered resource or in five- to six-figure annual contracts, and reached through a sales demo. AgentWeir is the local, open-source counterpart: one binary next to the agent, a default-deny host allowlist, and an audit log you can verify offline with no account and no telemetry. The dated, sourced comparison of what each one actually sells, and where this is deliberately weaker, is in [`docs/COMPARISON.md`](docs/COMPARISON.md).
+**How it relates to commercial agent-security platforms.** Zenity, Clutch, Entro, Reco, Hush and Asymptote sell enterprise consoles that connect to your SaaS, cloud and identity providers through APIs, priced per discovered resource or in five- to six-figure annual contracts, and reached through a sales demo. AgentWeir is the local counterpart: one binary next to the agent, a default-deny host allowlist, and an audit log you can verify offline with no account and no telemetry. It is source-available, not free for commercial resale (see [License](#license)). The dated, sourced comparison of what each one actually sells, and where this is deliberately weaker, is in [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
 The install one-liner, the verified demo and the full limits list are also on the project page: [fymunotbready-ctrl.github.io/agentweir](https://fymunotbready-ctrl.github.io/agentweir/).
 
@@ -325,4 +325,11 @@ python3 examples/redteam/run.py ./agentweir
 These are behaviour checks, not a security certification. See `examples/redteam/README.md`.
 
 ## License
-MIT. See `LICENSE`.
+
+Functional Source License 1.1, MIT future license (FSL-1.1-MIT). See `LICENSE`.
+
+- Free to read, run, modify and self-host for internal, educational and research use.
+- Not free for a commercial product or service that substitutes for this one; that needs a paid licence (see [`docs/PAID_TIER.md`](docs/PAID_TIER.md)).
+- Every release converts to plain MIT two years after it is published.
+
+The business model and the numbers behind it are in [`docs/BUSINESS.md`](docs/BUSINESS.md).

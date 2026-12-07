@@ -81,7 +81,7 @@ something that runs.
 > kernel-enforced network namespace on Linux, and a hash-chained JSONL log with a
 > signed checkpoint so editing or truncating it is detectable.
 >
-> It is one binary, no account, no telemetry, MIT. `curl | sh` to a blocked
+> It is one binary, no account, no telemetry, source-available (FSL). `curl | sh` to a blocked
 > request is about fifteen seconds. It does not inspect HTTPS content, it is not a
 > sandbox by default, and it has not been independently reviewed — `docs/KNOWN_LIMITS.md`
 > and the threat model are in the repo, and every claim there has a test.
