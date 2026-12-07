@@ -12,6 +12,15 @@ needs no account, and sends no telemetry. The cloud dashboard in `cloud/` is
 person cannot watch from a phone is a liability, not a feature. Ship the compose
 file for people who want it and leave the hosted version for later.
 
+## Before anything else: the repository must be public
+
+GitHub Pages on a free account does not publish from a private repository, and
+`raw.githubusercontent.com` returns 404 for private files, so the `curl | sh`
+one-liner cannot work until the repository is public. Settings → General →
+Change visibility → Public. Read the history first: a commit cannot be made
+private again, so check for keys, personal data and anything else that should
+not be published, and rotate any credential that was ever committed.
+
 ## Assets, in order
 
 1. A tagged release with Linux x86_64/arm64 and macOS binaries, plus
