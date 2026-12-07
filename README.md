@@ -328,8 +328,12 @@ These are behaviour checks, not a security certification. See `examples/redteam/
 
 Functional Source License 1.1, MIT future license (FSL-1.1-MIT). See `LICENSE`.
 
-- Free to read, run, modify and self-host for internal, educational and research use.
-- Not free for a commercial product or service that substitutes for this one; that needs a paid licence (see [`docs/PAID_TIER.md`](docs/PAID_TIER.md)).
+- Free to read, run, modify and self-host **for internal use by anyone, including companies of any size, with no seat limit**.
+- Not free for a commercial product or service that substitutes for this one; that needs a commercial licence.
 - Every release converts to plain MIT two years after it is published.
+
+The paid tier sells features and support (signed policy bundles, retention and
+export, a CI gate, a support address), never permission to run the binary. See
+[`docs/PAID_TIER.md`](docs/PAID_TIER.md).
 
 The business model and the numbers behind it are in [`docs/BUSINESS.md`](docs/BUSINESS.md).

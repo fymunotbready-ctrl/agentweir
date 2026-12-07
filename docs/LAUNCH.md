@@ -7,7 +7,10 @@ option below has a free tier that does not require a payment card at signup.
 ## What is being launched
 
 The CLI is the product. `agentweir` installs from GitHub Releases, runs locally,
-needs no account, and sends no telemetry. The cloud dashboard in `cloud/` is
+needs no account, and sends no telemetry. The licence is FSL-1.1-MIT (`LICENSE`):
+free internal use for anyone, including companies of any size. The paid tier
+(`docs/PAID_TIER.md`) sells features and support, never permission to run the
+binary, so nothing in this launch depends on anyone paying. The cloud dashboard in `cloud/` is
 **not** part of this launch: a multi-tenant service with password auth that one
 person cannot watch from a phone is a liability, not a feature. Ship the compose
 file for people who want it and leave the hosted version for later.
@@ -113,14 +116,34 @@ Targets, honestly: 200 stars, 20 issues, 5 people on a 20-minute call, one talk.
 Most launches get under 50 stars; anything above that is a signal to keep going,
 not a verdict.
 
+## First revenue (month 2, not launch week)
+
+The point of the launch is not stars, it is the first invoice. Sequence and
+pricing logic are in `docs/BUSINESS.md` and `docs/PAID_TIER.md`; in short:
+
+1. Take the five people who got on a call and offer one narrow thing: an **agent
+evidence pack** — the agent wrapped for a week, an HTML report that verifies
+offline, and a one-page summary for their manager. $300–600, one-off.
+2. Invoice it as a PDF and get paid by **bank wire** into a guardian-held or
+registered-business account. No card processor is involved, because none works
+from Nepal.
+3. Send the report even if they do not pay, and ask what would have made it worth
+$5,000. That answer is worth more than the invoice.
+4. Only after three paid packs: build `policy sign/verify/diff` and put the Team
+tier on the site.
+
+Do not raise prices, add tiers or write a pricing page before the first wire
+lands. One stranger paying is the only validation that counts.
+
 ## What not to do
 
 - Do not write "secure", "safe", "compliant", "certified", or "prevents data
   loss". `tests/test_wording.py` enforces part of this.
-- Do not take money from a 17-year-old's personal account. Any payment step needs
-  a guardian and, in Nepal, a registered business; cross-border processors
-  (Stripe, PayPal receiving) are not available locally, and Nepal Rastra Bank does
-  not permit crypto payments. Stay free this year and keep the reputation.
+- Do not take money into a minor's personal account, and do not build a checkout.
+  Stripe and PayPal do not receive money in Nepal, and Nepal Rastra Bank does not
+  permit crypto payments. Take the first payments as **invoices paid by bank wire**
+  into a guardian-held or registered-business account, with a PDF invoice and a
+  one-line refund promise. Wire invoicing is legal today; card checkout is not.
 - Do not host the cloud dashboard on a free tier and call it production.
 - Do not buy ads, stars, or reviews. The product's only asset is that its claims
   survive checking.

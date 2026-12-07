@@ -1,0 +1,146 @@
+# How Zenity works, and what "better" has to mean here
+
+Researched December 2026 from Zenity's own platform pages and its Microsoft
+Ignite announcement (17 Nov 2026). This file exists so "make the product much
+better" has a target that can be checked, instead of a feeling.
+
+## 1. How Zenity actually works
+
+Zenity is an enterprise console, not a local tool. Its three stages:
+
+**Surface — find and score what exists**
+- *AI Observability*: a live inventory of agents across SaaS platforms,
+  custom-built agents, and endpoint deployments, tracking which data each one
+  touches. Covers tools, knowledge, MCP servers, automations, triggers, actions
+  and instructions.
+- *AISPM (posture)*: evaluates an agent's configuration and permissions against
+  policy before it goes live.
+- *AI Exposure Management*: validates which attack paths are actually exploitable,
+  scores them, and produces a fix that can be applied in the runtime engine.
+
+**Enforce — decide at the moment of action**
+- *Runtime Boundaries*: evaluates every agent action in real time and allows,
+  modifies, blocks, or shuts the agent down. One rule is meant to apply across
+  every platform they cover.
+- *Agentic IAM*: correlates Okta and Microsoft Entra identities with what the
+  agent actually does, mapped to the OWASP Non-Human Identity Top 10, including
+  shortcuts an IdP cannot see (for example a coding agent hardcoding a static key).
+
+**Detect — read the whole sequence**
+- *AIDR*: breaks an interaction into steps — user message, trigger, retrieval,
+  tool call, agent handoff, agent-to-agent request — groups them by thread, and
+  maps findings to OWASP LLM and MITRE ATLAS.
+- MCP: servers from their inventory or public registries, a gateway URL you
+  register, every request/tool call/response visible, tool-level allow/modify/block
+  per agent, user or team.
+- Output goes to Microsoft Sentinel, and coverage extends across Copilot,
+  Copilot Studio, Agent Builder, Foundry and Claude Enterprise in M365.
+
+**How it is delivered and sold:** a hosted console that connects to your SaaS,
+cloud and identity providers through APIs, plus endpoint coverage, with a gateway
+for MCP traffic. Reached through "Get a demo"; enterprise contracts, priced per
+agent or per discovered resource.
+
+## 2. Where Zenity is genuinely strong (do not pretend otherwise)
+
+- Breadth of SaaS/cloud discovery. They have hundreds of connectors; a local
+  binary cannot enumerate your Salesforce org.
+- Identity correlation against Okta/Entra. Needs those APIs, i.e. their console.
+- Attack graphs and exposure scoring across an estate.
+- SIEM integration, Microsoft co-selling, brand, and a sales team that gets
+  meetings with CISOs.
+- Money and time. They can afford all of the above.
+
+Claiming a two-person project is "better" at any of these would be false, and a
+buyer who has seen a demo would catch it in one question.
+
+## 3. The structural holes in that model
+
+These are not insults; they are consequences of the architecture, and each one is
+somewhere a local, verifiable tool can be measurably ahead.
+
+1. **Their inventory is their data plane.** To see your agents they must be
+   connected to your cloud, SaaS and identity providers. The evidence about your
+   agents lives in their console. Regulated buyers dislike that; some cannot do it
+   at all.
+2. **"One rule everywhere" only where a connector exists.** Enforcement is bounded
+   by integration coverage. An agent on a developer's laptop in a stack they do not
+   support is invisible until it does something.
+3. **A dashboard is not evidence.** Screenshots and console views are assertions by
+   the vendor. There is no artefact a customer can hold, offline, that a third
+   party can independently check without the vendor's software.
+4. **Nothing for the small team.** Demo-gated, enterprise-priced, per-resource
+   pricing. A 15-person company running coding agents has no path in.
+5. **MCP governance requires routing traffic through them.** Register a gateway URL
+   and agents keep working — but that means their path, their availability, their
+   data.
+
+## 4. Five things to build, in order, to be actually better
+
+Each has an acceptance test; a feature is not done until the test exists.
+
+### 4.1 Offline-verifiable evidence bundle
+`agentweir evidence --bundle` produces a zip: the JSONL log, rotated files, the
+signed checkpoint, a `README` with exact commands, and a **standalone verifier**
+that needs nothing of ours — a single Python file using only the standard library.
+- AC: on a machine with only `python3`, `verify.py` returns 0 and prints the record
+  count and chain head; editing one byte returns non-zero with the record number;
+  truncating without the checkpoint is reported as unverifiable, not as success.
+- Why it wins: this is the one thing a console cannot give you. You can hand it to
+  an auditor, a customer, or a court, and they check it themselves.
+
+### 4.2 Enforcement that does not depend on the agent cooperating
+`--confine` already gives kernel-enforced network egress on Linux. Add the macOS
+equivalent (seatbelt profile) and document exactly what neither covers.
+- AC: a program using raw sockets, ignoring proxy variables, or hardcoding an IP
+  still cannot reach a non-allowed host; the log records `enforced`; on a kernel
+  that refuses, the command exits non-zero and never runs unconfined.
+
+### 4.3 Local step-level timeline with causal links
+Turn proc/file/net/MCP records into one ordered timeline per session, with the
+causal edges (this tool call opened that connection; that write followed this
+read). Offline, deterministic, no cloud.
+- AC: a fixture log produces byte-identical graph JSON across runs and platforms;
+  `agentweir timeline --json` validates against a published schema.
+
+### 4.4 Signed, diffable policy bundles
+`policy sign KEY`, `policy verify`, `policy diff OLD NEW` so one policy reaches 500
+laptops with no server, and a change can be reviewed as a diff.
+- AC: a bundle edited after signing fails verification with the offending field
+  named; `diff` lists added, removed and changed rules; a rollback is a signed
+  bundle too.
+
+### 4.5 Evidence as a merge blocker
+`agentweir gate LOG --policy P` exits non-zero when the log contradicts the
+approved policy (unexpected host, denied tool, large write, best-effort-only
+records), usable as a CI step.
+- AC: exit codes tested for pass, unexpected host, tampered log, and missing log;
+  a GitHub Action wrapper prints the offending records in the job summary.
+
+## 5. The quality bar, stated as numbers
+
+"Much better" is only credible if it is countable. Targets for v0.4:
+
+- Test count above 300 (currently 223), with the same ASan/UBSan + TSan matrix.
+- **Zero** outbound connections from the tool: a test that runs the whole suite
+  under a network namespace with no route out, and a check in CI that the binary
+  contains no HTTP client symbols.
+- Reproducible build: same source, same compiler flags, same SHA-256, documented.
+- Four-platform matrix in CI: Linux x86_64, Linux arm64, macOS arm64, macOS x86_64.
+- A fuzz target per parser (policy, log records, MCP frames) with a recorded
+  corpus and total CPU-hours in `docs/VERIFIED.md`.
+- Independent verifier implementations in at least two languages (Python, Node),
+  agreeing on chain head for the same fixtures.
+
+## 6. What "better than Zenity" can and cannot mean
+
+**Can:** more provable (offline-verifiable evidence rather than console
+assertions), more local (no data leaves the machine), broader enforcement on the
+machine it runs on (kernel, not a connector), cheaper to adopt (no demo, no
+contract to try it), and auditable by the customer instead of trusted.
+
+**Cannot, in year one:** wider SaaS inventory, Okta/Entra correlation, estate-wide
+attack graphs, SIEM co-selling, brand, or sales reach.
+
+Write the first list on the site and never imply the second. The comparison table
+in `docs/COMPARISON.md` is the place to keep that honest, with dates and sources.

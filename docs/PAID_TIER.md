@@ -1,54 +1,80 @@
-# Paid tier: packaging and pricing hypotheses
+# Paid tier: what is free, what is sold
 
-Not validated. These are starting numbers to test against real buyers, not facts.
-Do not quote them to a customer as a final price, and do not put any of them on the
-landing page until at least one person has paid something.
+Read the licence first, because it changes what can be sold: `LICENSE` is
+FSL-1.1-MIT, which already grants **free internal use, of any size, to any
+organisation**. A 5,000-person bank may run this on every laptop for nothing.
 
-## Why paid at all
+So the paid tier is **not** permission to run the binary. Selling that would
+contradict the licence, and a buyer who reads `LICENSE` would notice. What is
+sold is the set of things that only have value once there are many machines,
+many people, and someone accountable for the record.
 
-The product records what an agent touched and produces a report a manager or
-auditor can check offline. That is bought by whoever is accountable for the agent:
-a team lead, a platform team, or an auditor. Individuals use it free; the money is
-in teams, evidence retention and central policy.
+## Free forever (no account, no seat count, no expiry)
 
-## Tiers
+- The binary and every command in it: `run`, `--confine`, `mcp-proxy`, `emit`,
+  `report`, `suggest`, `hall`, `check`, `verify`, `checkpoint`, `redact`,
+  `evidence`, `proxy`, `wrap`.
+- Local evidence reports (HTML, printable to PDF).
+- Local signed checkpoints and independent verification.
+- All of it on unlimited machines, for unlimited internal users, at any company.
 
-| | Free (self-host, 1 person) | Pro (individual) | Team | Enterprise (later) |
-|---|---|---|---|---|
-| Binary + all local commands | yes | yes | yes | yes |
-| Multi-day log retention | 7 days | 90 days | 1 year | as contracted |
-| Verified evidence report (HTML/PDF) | yes, one-off | yes, scheduled | yes, scheduled + export | plus custom templates |
-| Central policy across machines | – | – | yes (signed bundle) | yes + SSO |
-| Audit trail of human approvals | – | local | shared | shared + retention |
-| Support | community | email | email, 2 business days | named contact |
-| Starting price (hypothesis) | $0 | $29/dev/mo or $290/yr | $990–4,900/yr by seat band | from $25k/yr |
+## Sold
 
-Gating is enforced by **offline signed licence keys**, not a phone-home server. The
-product's whole argument is "no account, no telemetry"; a licence check that calls
-out would contradict it. Keys are Ed25519-signed, verified locally, and carry seat
-count and expiry.
+| Capability | Free forever | Team | Enterprise |
+|---|---|---|---|
+| Binary, local commands, local reports | yes | yes | yes |
+| Machines / internal users | unlimited | unlimited | unlimited |
+| **Signed policy bundles** (`policy sign`, `policy verify`, `policy diff`) — one policy, every laptop, no server | – | yes | yes |
+| **Scheduled retention + export** (evidence kept for a contract period, exported on a schedule) | manual | yes | yes |
+| **Shared approval inbox** — every human decision on one record, not per laptop | – | yes | yes |
+| **CI gate** — build fails when the log shows a host outside the approved set | – | yes | yes |
+| **SSO / OIDC** and per-team policy scoping | – | – | yes |
+| **Hosted retention** (optional, self-hosted first) | – | optional | optional |
+| Support | community | email, 2 business days | named contact, response target in contract |
+| Starting price hypothesis (test, do not quote as final) | $0 | $4,900/yr up to 25 devs | from $25,000/yr |
+
+Every row in the paid column is a feature or a service obligation. None of them is
+"a licence to use the software".
+
+## The one thing the licence does restrict
+
+FSL forbids a **Competing Use**: making this available to others in a commercial
+product or service that substitutes for it — for example reselling it, or hosting
+it as a paid alternative to it. A company that wants to embed it in their own
+commercial product needs a separate commercial licence. That restriction comes
+from the licence, not from this pricing page, and it is the reason the licence
+change was made.
+
+## Why this split makes commercial sense
+
+1. **It survives being read.** Anyone can check the licence and confirm they are
+   allowed to run this at work for free. That removes the single biggest
+   objection in an evaluation and it is also true.
+2. **It sells to the person with the problem.** A single developer has no budget
+   and no reason to pay. The team lead who has to answer "what did the agent do
+   across all 40 laptops last quarter, in a form I can hand to an auditor" does.
+   That person buys retention, export, one shared policy and a support address.
+3. **The free tier is the distribution.** No account, no telemetry, no trial
+   timer. The argument the product already makes is also the sales motion.
 
 ## What must exist before charging anyone
 
-1. A licence key generator and a local verifier (offline, ~1 day of work).
-2. A written page that says exactly what the paid tier adds, and what it does not.
-3. An invoice PDF and a way to receive **bank wire** — card checkout is not
-   available from Nepal, so do not design the funnel around Stripe.
-4. A refund sentence. One line: 30 days, no questions.
+1. `policy sign` / `policy verify` / `policy diff` with Ed25519 keys, verified
+   offline. Without this the Team tier has nothing in it.
+2. A retention/export command that produces an immutable bundle for a date range.
+3. An invoice (PDF) and a **bank wire** path. Card checkout is unavailable from
+   Nepal, so do not design the funnel around Stripe.
+4. A one-line refund promise.
 
 ## Order of operations (do not reorder)
 
-1. One paid **evidence pack** delivered as a service (invoice, wire), $300–600.
-2. Repeat it 3 times for 3 different teams.
-3. Only then build licence keys, because now there is proof someone pays.
-4. Only after 20 paying teams: central policy, then SSO.
+1. Deliver one paid **evidence pack** as a service, $300–600, invoiced, paid by
+   wire. This needs none of the software above.
+2. Do it three times for three different teams.
+3. Build `policy sign/verify/diff` (the first real Team feature).
+4. Then the CI gate, then retention/export, then support hours.
+5. Only after 20 paying teams: SSO and hosted retention.
 
-## Explicitly not now
-
-- Billing code in `cloud/` (Stripe, PLAN_LIMITS) until there is an entity that can
-  legally receive money.
-- Annual contracts, procurement paperwork, security questionnaires — 12+ months out.
-- Anything priced per "discovered resource"; that is the incumbent model and it
-  needs their data-plane integrations to work.
-
-See `docs/BUSINESS.md` for the exit math and the legal gates this all sits behind.
+See `docs/BUSINESS.md` for the exit math and the legal gates, and
+`docs/ZENITY_AND_GAPS.md` for what "better than the incumbents" has to mean in
+practice.

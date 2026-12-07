@@ -66,6 +66,40 @@ costs nothing to distribute and needs no entity to sell.
 None of this means stop. It means the first revenue has to be collected in a form
 that does not need gates 1–3.
 
+## 3.5 Age is not the gate — jurisdiction is
+
+You are right that age is not the obstacle, and there is a public case that shows
+it. **Vraelis** (a brand of "Foremake, Inc"), Folsom, California, founder
+**Nishanth Dasari**, listed at 15–16. Verified: shipped products (Prompto, Contour,
+Imprint), a real site and docs, Stripe Startups access through Supabase Select,
+and terms governed by California law.
+
+The money numbers need care before they become your benchmark:
+
+- Enobul records a **US$5M valuation estimate as of 1 Nov 2026, "attributed to an
+  attorney calculation"** and supplied by the company, after earlier self-reported
+  estimates of ~$100k (Sept 2026) and "a few thousand dollars" (Aug 2026). An
+  estimate is not a priced round.
+- Tracxn lists **~$562k of *estimated* revenue**, a modelled figure, with total
+  disclosed funding **$0** and one employee.
+- The company's own `/terms` says plainly that **neither Vraelis nor "Foremake,
+  Inc" has been incorporated** — "Inc" is part of a brand name.
+
+So "already making millions" is not established. What *is* established is more
+useful to copy: a 16-year-old shipped real products, wrote legal pages honest
+enough to admit he is not incorporated, and got a publication to record a
+valuation. None of that required anyone's permission.
+
+What separates him from you is not age, it is **rails**: a US address, US payment
+processing, US governing law, US timezones, and a market where buying software
+from an individual is normal. Those are the same three gates from section 3 —
+contract, payment, trust — and he cleared them by geography.
+
+So the correction is: **gate 1 is not "you are 17", it is "a minor cannot legally
+hold the money".** The fix is a guardian as signatory on a registered firm, which
+is months of paperwork, not years of waiting. Nothing else on this ladder needs
+age.
+
 ## 4. The ladder, honestly
 
 ### $0 → first $1 (this month, no entity needed)
@@ -84,9 +118,11 @@ account**, not by card. Sell a narrow, finished thing:
 ### first $1 → $50k ARR
 - 20–50 paying teams. Self-serve licence keys (offline signed keys, no server, no
   account — which is also what the product already argues for).
-- Price hypothesis to test, not validated: **$29/dev/month** individual, **$990/year
-  for up to 10 devs**, **$4,900/year team** with central policy + report export.
-  Adjust only from real conversations.
+- Price hypothesis to test, not validated: **$4,900/year Team** (up to 25 devs) for
+  signed policy bundles, the CI gate, retention/export and a support address. No
+  charge for the binary itself: the licence already permits free internal use at
+  any size, so seats are the wrong axis (see `docs/PAID_TIER.md`). Adjust only from
+  real conversations.
 - This is where a **registered firm + guardian as signatory** becomes mandatory, and
   where you stop being able to do it alone on a phone.
 
@@ -139,9 +175,10 @@ use is the product.
 
 You can. The constraint is not talent or product — you already built something with
 223 checks, kernel confinement and a verifiable log, which is more than most seed
-startups have. The constraint is that $500M exits are bought for ARR and trust, and
-both of those are currently blocked by being a minor with no entity and no way to
-receive a card payment.
+startups have. The constraint is that $500M exits are bought for ARR and trust, and right now
+there is no legal way to bank a customer's money: no entity, no signatory, no card
+rails. That is a paperwork problem with a known fix — a guardian-backed registered
+firm and wire invoices — not a talent problem, and not an age problem.
 
 That is a solvable 6–12 month problem, in this order: **one paid invoice → registered
 firm → licence keys → 20 customers → first company contract**. Skip to "build more
