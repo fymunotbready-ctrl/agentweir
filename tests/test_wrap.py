@@ -46,6 +46,17 @@ def main():
                 n += 1
     check("net.connect recorded", n >= 1, f"count={n}")
 
+    # A policy that enforces must not be described as monitor mode.
+    epolicy = os.path.join(d, "e.conf")
+    with open(epolicy, "w") as f:
+        f.write("mode = enforce\nallow = localhost\nallow = 127.0.0.1\n")
+    elog = os.path.join(d, "e.jsonl")
+    r2 = subprocess.run([BIN, "wrap", "--policy", epolicy, "--log", elog, "--", "sh", "-c", "true"],
+                        capture_output=True, text=True, env=ENV, timeout=120)
+    out2 = r2.stdout + r2.stderr
+    check("wrap reports an enforcing policy as enforce",
+          "mode = enforce" in out2 and "MONITOR mode" not in out2, out2)
+
     print(f"\n{passed} passed, {failed} failed")
     sys.exit(0 if failed == 0 else 1)
 

@@ -2126,6 +2126,7 @@ static int cmd_wrap(int argc, char** argv) {
   }
   if (cmd.empty()) { std::cerr << "error: wrap requires -- <command>\n"; return 2; }
   if (log_path.empty()) log_path = "wrap.jsonl";
+  bool policy_given = !policy.empty();
   std::string tmp_policy;
   if (policy.empty()) {
     tmp_policy = "/tmp/agentweir-wrap-policy.conf";
@@ -2144,7 +2145,27 @@ static int cmd_wrap(int argc, char** argv) {
   if (confine) cmdline += " --confine";
   cmdline += " --";
   for (const auto& c : cmd) cmdline += " " + shell_quote(c);
-  std::cout << "agentweir wrap: running in MONITOR mode (logs, does not block)\n";
+  std::string mode = "monitor";
+  if (policy_given) {
+    std::ifstream pf(policy);
+    std::string line;
+    while (std::getline(pf, line)) {
+      size_t b = line.find_first_not_of(" \t");
+      if (b == std::string::npos || line.compare(b, 4, "mode") != 0) continue;
+      size_t eq = line.find('=', b);
+      if (eq == std::string::npos) continue;
+      std::string v = line.substr(eq + 1);
+      size_t vb = v.find_first_not_of(" \t");
+      v = (vb == std::string::npos) ? std::string() : v.substr(vb);
+      size_t ve = v.find_last_not_of(" \t\r");
+      if (ve != std::string::npos) v = v.substr(0, ve + 1);
+      mode = v;
+      break;
+    }
+    std::cout << "agentweir wrap: using policy " << policy << " (mode = " << mode << ")\n";
+  } else {
+    std::cout << "agentweir wrap: no policy given, monitoring only (logs, does not block)\n";
+  }
   std::cout << "warning: Node.js built-in fetch ignores proxy env vars by default; "
                "use --confine on Linux/Docker for kernel enforcement.\n";
   int rc = system(cmdline.c_str());

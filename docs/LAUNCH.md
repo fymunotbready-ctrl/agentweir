@@ -1,17 +1,116 @@
-# Launch (Stage 6)
+# Launch kit (zero budget, phone only)
 
-## Launch post (draft)
-AgentWeir is an open-source policy gate for AI agent tool calls. It sits between your agent and its tools, applies an allow/deny policy, asks a human for risky calls, and writes a tamper-evident audit log. Network confinement on Linux via user+network namespaces. macOS experimental. Not security-reviewed yet.
+Operational checklist for shipping v0.3 publicly with no money, no card and no
+laptop. Strategy and competitor analysis: `docs/COMPARISON.md`. Every hosting
+option below has a free tier that does not require a payment card at signup.
 
-## Demo script (60s)
-1. Install agentweir.
-2. Run demo agent; show a blocked tool call.
-3. Approve a risky call.
-4. View audit log; verify chain.
+## What is being launched
 
-## FAQ
-- Is it a sandbox? No, network reachability only by default.
-- Does it inspect HTTPS? No, host/port only.
-- Is it security-reviewed? Not yet.
-- Telemetry? None.
-- Platforms: Linux (full), macOS (experimental), Windows (WSL, untested).
+The CLI is the product. `agentweir` installs from GitHub Releases, runs locally,
+needs no account, and sends no telemetry. The cloud dashboard in `cloud/` is
+**not** part of this launch: a multi-tenant service with password auth that one
+person cannot watch from a phone is a liability, not a feature. Ship the compose
+file for people who want it and leave the hosted version for later.
+
+## Assets, in order
+
+1. A tagged release with Linux x86_64/arm64 and macOS binaries, plus
+   `SHA256SUMS`, so `install.sh` works. GitHub Releases is free and can be created
+   from the phone browser.
+2. `README.md` with the 60-second demo, the honest limits block, and the
+   comparison link. Done.
+3. One recording, 60–90 seconds, following `docs/DEMO_SCRIPT.md` exactly. Terminal
+   only, no music, no logo animation.
+4. A single static page at `https://<user>.github.io/agentweir/` with the same
+   headline, the recording, the install one-liner, and the limits. GitHub Pages is
+   free, needs no card, and is enabled in Settings → Pages → Deploy from branch →
+   `/docs` folder once `docs/index.html` exists.
+5. A `v0.3.0` GitHub release note that says what is not done yet.
+
+## Free hosting that does not ask for a card
+
+| What | Where | Free tier | Card? | Use it for |
+|---|---|---|---|---|
+| Source, issues, releases, Pages | GitHub | Unlimited public repos, 2,000 CI minutes/month, Pages static hosting | No | Everything |
+| Static landing page | Cloudflare Pages | Unlimited requests, 500 builds/month | No | Alternative to Pages; custom domain later |
+| Demo report + docs | GitHub Pages | 1 GB, 100 GB/month | No | `report.html` samples |
+| Docker demo of the evidence report | Hugging Face Spaces | Free CPU space, Docker SDK | No | "Try it without installing" |
+| Postgres, if the API is ever hosted | Neon or Supabase free | 0.5 GB / paused projects | No | API experiments only |
+| API process, if needed | Render free web service | Spins down when idle | No | Ephemeral demo, never "production" |
+| CI | GitHub Actions | Public repos free | No | Already in use |
+
+Do not put a free-tier API in front of real users' audit logs. Free tiers sleep,
+lose data, and have no backup story, and a security product that quietly loses
+evidence is worse than no product.
+
+Phone-only workflow that works today:
+
+- **Termux** (install from F-Droid, not the stale Play Store build):
+  `pkg install git clang make curl python asciinema`. `make` builds the binary on
+  an arm64 phone; expect a slow first build. This path has not been tested on a
+  phone by the maintainer — treat it as "expected, unverified" until someone does.
+- **GitHub web UI** for edits, releases, Pages, and reading CI logs. Draft long
+  posts as GitHub issues so the phone keyboard is not the bottleneck.
+- **asciinema** in Termux for the demo; `asciinema upload` returns a link, or
+  screen-record the terminal.
+- Avoid Codespaces and browser IDEs on a phone; they cost more attention than they
+  save.
+
+## Launch posts
+
+Order matters: page and release first, then the post, so the first click lands on
+something that runs.
+
+**Show HN** (Tue–Thu, 19:00–21:00 NPT, which is morning in the US)
+
+> **Show HN: AgentWeir – local default-deny and an audit log for AI coding agents**
+>
+> I kept reading incident write-ups where the only record of what an agent did was
+> a chat transcript. So I built a small C++ tool that sits in front of an agent's
+> network and MCP traffic: a host allowlist (default deny), an optional
+> kernel-enforced network namespace on Linux, and a hash-chained JSONL log with a
+> signed checkpoint so editing or truncating it is detectable.
+>
+> It is one binary, no account, no telemetry, MIT. `curl | sh` to a blocked
+> request is about fifteen seconds. It does not inspect HTTPS content, it is not a
+> sandbox by default, and it has not been independently reviewed — `docs/KNOWN_LIMITS.md`
+> and the threat model are in the repo, and every claim there has a test.
+>
+> What I would like: someone to try to break the log, and someone who runs agents
+> in CI to tell me what evidence they actually need.
+
+**r/netsec / r/LocalLLaMA / r/mcp** — same body, shorter, disclosure line first
+("I wrote this"). Read each subreddit's self-promotion rules before posting; if a
+sub bans it, answer questions in existing threads instead and do not repost.
+
+**Local** — Nepal: FOSS Nepal and Kathmandu developer/security meetups accept
+short online talks; a ten-minute "what your coding agent asked for" demo with real
+logs is enough. Offer it, do not wait to be invited.
+
+## First 30 days
+
+- **Week 1** — release, page, recording, README pass. Ask five people who use
+  coding agents to install it and report the first thing that confused them.
+- **Week 2** — Show HN plus two subreddits, one post each, spaced by days. Answer
+  every comment the same day; that is the whole marketing budget.
+- **Week 3** — publish "What 10 popular MCP servers ask for", produced by running
+  the scanner and proxy against them. Numbers, method, limits, raw logs.
+- **Week 4** — submit to `awesome-mcp-servers`, `awesome-ai-security`, and the
+  OWASP GenAI community lists; open issues (not ads) in agent frameworks whose
+  users ask "how do I know what my agent did".
+
+Targets, honestly: 200 stars, 20 issues, 5 people on a 20-minute call, one talk.
+Most launches get under 50 stars; anything above that is a signal to keep going,
+not a verdict.
+
+## What not to do
+
+- Do not write "secure", "safe", "compliant", "certified", or "prevents data
+  loss". `tests/test_wording.py` enforces part of this.
+- Do not take money from a 17-year-old's personal account. Any payment step needs
+  a guardian and, in Nepal, a registered business; cross-border processors
+  (Stripe, PayPal receiving) are not available locally, and Nepal Rastra Bank does
+  not permit crypto payments. Stay free this year and keep the reputation.
+- Do not host the cloud dashboard on a free tier and call it production.
+- Do not buy ads, stars, or reviews. The product's only asset is that its claims
+  survive checking.

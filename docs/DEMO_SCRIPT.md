@@ -1,14 +1,85 @@
-# Demo script (2 minutes)
+# Demo script (2 minutes, phone or laptop)
 
-Recorded demo for AgentWeir.
+Every command below was run in this order before this file was written, on Linux
+x86_64, against the binary built from this tree. Expected output is quoted, not
+paraphrased. Keep the recording to one terminal, no cuts, so the blocks and the
+verification are visibly the same session.
 
-1. (0:00) `agentweir selftest` — prints 4 PASS lines.
-2. (0:10) `agentweir init --preset claude-code policy.conf` — generates a starting policy; note "REVIEW THIS FILE".
-3. (0:20) `agentweir wrap --policy policy.conf --log audit.jsonl -- sh -c 'curl -s https://example.com; curl -s http://169.254.169.254/'` — monitor mode, logs a blocked exfil attempt and a metadata-IP attempt.
-4. (0:45) `agentweir report audit.jsonl` — shows hosts contacted (allowed/blocked/would-block).
-5. (1:00) `agentweir suggest audit.jsonl > mypolicy.conf` — draft allowlist; review every line.
-6. (1:15) `agentweir evidence audit.jsonl --out report.html` — open report.html; show period, hosts, blocked attempts, limitations.
-7. (1:35) Tamper demo: edit audit.jsonl, rerun `agentweir verify audit.jsonl` → "hash mismatch"; show FAILED banner in regenerated report.
-8. (1:50) `agentweir checkpoint audit.jsonl --key key.txt` then truncate tail → verify reports truncation.
-9. (2:00) Wrap up: "audit evidence and default-deny control for AI coding agents; not a sandbox, not reviewed."
-EOF
+Setup once: install per `README.md`, then work in an empty directory.
+
+## 0:00 — it runs
+```
+agentweir selftest
+```
+Four `PASS` lines, exit 0. This proves the hash implementation, not security.
+
+## 0:05 — a starting policy
+```
+agentweir init --preset claude-code policy.conf
+```
+Prints `wrote policy.conf (preset claude-code)` and `REVIEW THIS FILE: host list is
+a starting point, not a guarantee.` Say out loud that this list is a guess.
+
+## 0:15 — two things get blocked
+```
+agentweir run --policy policy.conf --log audit.jsonl -- \
+  sh -c 'curl -sS -m 3 -o /dev/null https://example.com; curl -sS -m 2 http://169.254.169.254/'
+```
+On stderr: `agentweir: BLOCKED example.com:443 - host not in allowlist`, then
+`agentweir: BLOCKED 169.254.169.254:80 - host not in allowlist`. The second is the
+cloud metadata address, the classic credential-theft target. Both curls fail.
+Narration: "the agent asked for the internet and for the machine's own credentials;
+the policy said no to both."
+
+## 0:45 — the record
+```
+agentweir report audit.jsonl
+```
+Two host rows, each `BLOCKED 1`, plus a record summary. This is the same session
+you just watched, read back from the log.
+
+## 1:00 — the artifact a client or auditor gets
+```
+agentweir evidence audit.jsonl --out report.html
+```
+`wrote report.html`. Open it: period, hosts, blocked attempts, and the limitations
+section printed in the report itself. Narration: "the report says what it cannot
+prove, on the page, not in a footnote."
+
+## 1:20 — tampering is visible
+```
+cp audit.jsonl tampered.jsonl
+python3 - <<'PY'
+p = 'tampered.jsonl'
+lines = open(p).read().splitlines()
+lines[1] = lines[1].replace('example.com', 'evil.example')
+open(p, 'w').write("\n".join(lines) + "\n")
+PY
+agentweir verify tampered.jsonl
+```
+`FAILED: tampered.jsonl line 2: hash mismatch (record was modified)`, exit 1.
+
+## 1:35 — truncation is visible too
+```
+head -c 32 /dev/urandom > key.txt   # checkpoint signs with a key file you hold
+agentweir checkpoint audit.jsonl --key key.txt
+python3 - <<'PY'
+p = 'audit.jsonl'
+lines = open(p).read().splitlines()
+open(p, 'w').write("\n".join(lines[:-2]) + "\n")
+PY
+agentweir verify audit.jsonl --key key.txt
+```
+`FAILED: checkpoint: the log ends at record 4 but the checkpoint is at 6 (records
+were truncated)`, exit 1. Without a checkpoint held somewhere else, cutting the end
+off is not detectable — the tool says so in its own output.
+
+## 1:55 — close
+One sentence: "Audit evidence and default-deny control for AI coding agents. Not a
+sandbox by default, HTTPS content is not inspected, and it has not been
+independently reviewed."
+
+## What not to say on camera
+No "secure", "safe", "compliant", "certified", "prevents data loss", "sandbox", or
+"enterprise-grade". No comparing to a named vendor's weakness. The log is evidence
+of what this tool decided, not proof that nothing else happened.

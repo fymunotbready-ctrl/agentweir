@@ -12,6 +12,8 @@
 
 Records which servers a program connects to, helps you turn that record into an allowlist, and blocks everything else. Built for AI agents and coding assistants; works with any program that respects proxy settings.
 
+**How it relates to commercial agent-security platforms.** Zenity, Clutch, Entro, Reco, Hush and Asymptote sell enterprise consoles that connect to your SaaS, cloud and identity providers through APIs, priced per discovered resource or in five- to six-figure annual contracts, and reached through a sales demo. AgentWeir is the local, open-source counterpart: one binary next to the agent, a default-deny host allowlist, and an audit log you can verify offline with no account and no telemetry. The dated, sourced comparison of what each one actually sells, and where this is deliberately weaker, is in [`docs/COMPARISON.md`](docs/COMPARISON.md).
+
 ## Install
 
 ### One command
@@ -54,6 +56,18 @@ make
 ```
 agentweir selftest && agentweir init && agentweir demo
 ```
+
+### 60-second demo that ends with evidence you can verify
+A request to `example.com` and a request to the cloud metadata address are both blocked, then the log is reported on, turned into an HTML report, verified, edited on purpose to show detection, and checkpointed so truncation is detectable. Every command below was run as written:
+```
+agentweir init --preset claude-code policy.conf          # starting allowlist; review every line
+agentweir run --policy policy.conf --log audit.jsonl -- \
+  sh -c 'curl -sS -m 3 -o /dev/null https://example.com; curl -sS -m 2 http://169.254.169.254/'
+agentweir report audit.jsonl                              # allowed / blocked / would-block per host
+agentweir evidence audit.jsonl --out report.html          # shareable report with the limits printed on it
+agentweir verify audit.jsonl                              # chain valid
+```
+Tamper with one record and `verify` fails with `hash mismatch (record was modified)`. Create a key (`head -c 32 /dev/urandom > key.txt`), run `agentweir checkpoint audit.jsonl --key key.txt`, cut records off the end, and `verify --key key.txt` reports the truncation instead of passing.
 
 ### 1. See a connection get blocked
 The example policy allows only a few package hosts, so a request to `example.com` is blocked:
