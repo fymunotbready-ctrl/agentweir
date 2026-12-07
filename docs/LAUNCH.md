@@ -21,10 +21,11 @@ file for people who want it and leave the hosted version for later.
    comparison link. Done.
 3. One recording, 60–90 seconds, following `docs/DEMO_SCRIPT.md` exactly. Terminal
    only, no music, no logo animation.
-4. A single static page at `https://<user>.github.io/agentweir/` with the same
-   headline, the recording, the install one-liner, and the limits. GitHub Pages is
-   free, needs no card, and is enabled in Settings → Pages → Deploy from branch →
-   `/docs` folder once `docs/index.html` exists.
+4. A single static page at `https://fymunotbready-ctrl.github.io/agentweir/` with
+   the same headline, the install one-liner, the demo and the limits:
+   `docs/index.html` is written. GitHub Pages is free, needs no card, and is
+   enabled once in Settings → Pages → Deploy from branch → `main` → `/docs`. Add
+   the recording to the page when it is uploaded.
 5. A `v0.3.0` GitHub release note that says what is not done yet.
 
 ## Free hosting that does not ask for a card
