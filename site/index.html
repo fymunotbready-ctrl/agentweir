@@ -192,6 +192,8 @@
 <span class="c">$</span> agentweir report audit.jsonl
 <span class="c">$</span> agentweir evidence audit.jsonl --out report.html
 <span class="c">$</span> agentweir verify audit.jsonl                    <span class="c"># chain valid</span>
+<span class="c">$</span> agentweir evidence audit.jsonl --bundle evidence.zip  <span class="c"># log + verify.py</span>
+<span class="c">$</span> cd /tmp &amp;&amp; unzip -q ~/evidence.zip -d ev &amp;&amp; cd ev &amp;&amp; python3 verify.py
 <span class="c">$</span> agentweir checkpoint audit.jsonl --key key.txt  <span class="c"># truncation now detectable</span></pre>
       </div>
     </section>

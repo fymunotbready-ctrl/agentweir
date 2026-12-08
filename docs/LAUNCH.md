@@ -35,9 +35,16 @@ not be published, and rotate any credential that was ever committed.
    only, no music, no logo animation.
 4. A single static page at `https://fymunotbready-ctrl.github.io/agentweir/` with
    the same headline, the install one-liner, the demo and the limits:
-   `docs/index.html` is written. GitHub Pages is free, needs no card, and is
-   enabled once in Settings → Pages → Deploy from branch → `main` → `/docs`. Add
-   the recording to the page when it is uploaded.
+   `site/index.html`. GitHub Pages is free, needs no card, and is enabled once in
+   Settings → Pages → Deploy from branch → `main` → `/site`. Add the recording
+   to the page when it is uploaded.
+
+   **Never point Pages at `/docs`.** That folder is the commercial plan:
+   `BUSINESS.md` (comps, ARR targets, exit math), `PAID_TIER.md` (pricing),
+   `COMPARISON.md` and `ZENITY_AND_GAPS.md` (competitor strategy), plus the
+   internal status PDF. Publishing `/docs` would serve all of it from a public
+   URL with no undo. The landing page lives in `site/` for that reason; keep
+   business material out of `site/` too.
 5. A `v0.3.0` GitHub release note that says what is not done yet.
 
 ## Free hosting that does not ask for a card
