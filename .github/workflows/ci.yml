@@ -17,6 +17,21 @@ jobs:
         run: make
       - name: Self-test
         run: ./agentweir selftest
+      # The same fixture and the same golden file on both macOS runners, so the
+      # "byte-identical across runs and platforms" claim is checked by the run
+      # rather than asserted in a doc. Nothing in the document may depend on the
+      # clock, the locale, the path of the log or the machine.
+      - name: Timeline JSON matches the golden file byte for byte (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          ./agentweir timeline examples/timeline/audit.jsonl --json > "$RUNNER_TEMP/timeline.json"
+          if ! cmp -s examples/timeline/timeline.json "$RUNNER_TEMP/timeline.json"; then
+            echo "::error::timeline output differs from examples/timeline/timeline.json on ${{ matrix.os }}"
+            diff -u examples/timeline/timeline.json "$RUNNER_TEMP/timeline.json" || true
+            exit 1
+          fi
+          echo "timeline JSON matches the golden file on ${{ matrix.os }}"
       - name: Full test suite (Linux)
         if: runner.os == 'Linux'
         run: make test

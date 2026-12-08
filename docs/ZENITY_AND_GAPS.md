@@ -120,9 +120,13 @@ edited chain. Offline, no cloud, no clock or path in the output.
   schema and the test validates every document against it with a small validator
   that refuses a schema keyword it does not understand. Exit 3 on an edited log
   prints nothing on stdout, and 2 covers a missing log or bad usage. The
-  cross-platform half of the AC rests on the output containing only record values
-  in a fixed order (no `time()`, no locale, no pointer addresses); it was built
-  and run on Linux x86_64 here, not on macOS.
+  output contains only record values in a fixed order (no `time()`, no locale,
+  no pointer addresses), and the `build-test` job in `.github/workflows/ci.yml`
+  regenerates the document from the same fixture on `macos-latest` and
+  `macos-15-intel` and fails the run, printing the diff, if it is not
+  byte-identical to the golden file. The cross-platform half is therefore
+  executed in CI rather than asserted; locally it was built and run on Linux
+  x86_64, and the macOS result is whatever that job reports.
 
 ### 4.4 Signed, diffable policy bundles — **built**
 `agentweir policy keygen`, `policy sign`, `policy verify`, `policy diff OLD NEW`

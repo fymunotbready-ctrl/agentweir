@@ -246,7 +246,9 @@ The document holds only values taken from the records, in a fixed key order, wit
 no clock reading, no absolute path of the log and no locale-dependent
 formatting, so the same log yields byte-identical output:
 `examples/timeline/timeline.json` is the golden document for the checked-in
-fixture and the tests compare it byte for byte.
+fixture and the tests compare it byte for byte; the `build-test` job also
+regenerates it on both macOS runners and fails, printing the diff, on any byte
+difference.
 
 ## What it does
 - Default-deny allowlist by hostname (exact or `*.suffix`) and port.
