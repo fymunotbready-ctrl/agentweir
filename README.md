@@ -133,7 +133,8 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `run --policy FILE [--log FILE] [--watch DIR] [--confine] -- CMD...` | Runs CMD with its web traffic going through agentweir; `--watch` also records file changes in DIR, `--confine` (Linux) makes the network limit kernel-enforced |
 | `mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER...` | Relays MCP over stdio, records tool calls, enforces `deny_tool` |
 | `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |
-| `evidence LOGFILE [--out HTML] [--bundle ZIP]` | Report of the log, and/or a zip with the log, checkpoint and a standalone `verify.py` |
+| `evidence LOGFILE [--out HTML] [--bundle ZIP] [--from DATE] [--to DATE]` | Report of the log, and/or a zip with the log, checkpoint and a standalone `verify.py`; `--from`/`--to` scope the report to a date range (retention/export pack) |
+| `export LOGFILE [--from DATE] [--to DATE] [--out HTML] [--bundle ZIP]` | Alias for `evidence` with a date range: produce an immutable bundle for a retention period |
 | `gate LOGFILE --policy FILE\|BUNDLE [--pub KEYFILE] [--require-signed] [--summary FILE]` | CI check: exit 0 only if the log verifies and matches the policy; a signed bundle is verified first, and `--require-signed` refuses a plain file. Findings are printed, and appended as markdown with `--summary` |
 | `timeline LOGFILE [--json] [--session ID]` | One ordered view of the log per session, with the causal edges the records support; `--json` follows [`docs/timeline.schema.json`](docs/timeline.schema.json) |
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block, plus a summary of proc/file/tool events |

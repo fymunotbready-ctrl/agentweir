@@ -123,3 +123,32 @@ jobs:
           binary: ./agentweir
       - name: The expected outcome is a failed step, not a skipped check
         run: test "${{ steps.gate-bad.outcome }}" = "failure"
+      - name: The signed bundle verifies
+        run: ./agentweir policy verify examples/gate/policy.bundle --pub examples/gate/policy.pub
+      - name: The gate exits 0 for a log gated on a signed bundle
+        run: ./agentweir gate examples/gate/audit.jsonl --policy examples/gate/policy.bundle --pub examples/gate/policy.pub --require-signed
+      - name: The gate exits 1 for a host outside a signed policy
+        run: |
+          set +e
+          ./agentweir gate examples/gate/bad.jsonl --policy examples/gate/policy.bundle --pub examples/gate/policy.pub --require-signed
+          test $? -eq 1
+      - name: The action passes a matching log on a signed bundle
+        uses: ./actions/agent-gate
+        with:
+          log: examples/gate/audit.jsonl
+          policy: examples/gate/policy.bundle
+          pub: examples/gate/policy.pub
+          require-signed: "true"
+          binary: ./agentweir
+      - name: The action fails a log that contradicts a signed policy
+        id: gate-signed-bad
+        continue-on-error: true
+        uses: ./actions/agent-gate
+        with:
+          log: examples/gate/bad.jsonl
+          policy: examples/gate/policy.bundle
+          pub: examples/gate/policy.pub
+          require-signed: "true"
+          binary: ./agentweir
+      - name: The expected outcome is a failed step, not a skipped check
+        run: test "${{ steps.gate-signed-bad.outcome }}" = "failure"

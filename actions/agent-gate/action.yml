@@ -5,11 +5,19 @@ inputs:
     description: "Path to the audit log (JSONL)"
     required: true
   policy:
-    description: "Path to the approved policy file"
+    description: "Path to the approved policy file, or a signed policy bundle"
     required: true
   binary:
     description: "Path to the agentweir binary"
     default: "agentweir"
+  pub:
+    description: "Path to the signer's public key (64 hex chars). Required when --policy is a signed bundle."
+    required: false
+    default: ""
+  require-signed:
+    description: "Refuse a plain policy file: require a signed bundle (for CI provenance)."
+    required: false
+    default: "false"
 runs:
   using: "composite"
   steps:
@@ -18,11 +26,16 @@ runs:
         LOG: ${{ inputs.log }}
         POLICY: ${{ inputs.policy }}
         BIN: ${{ inputs.binary }}
+        PUB: ${{ inputs.pub }}
+        REQUIRE_SIGNED: ${{ inputs.require-signed }}
       run: |
         # The gate's exit code is the whole point of this action, so it is
         # captured and re-raised instead of being lost to a pipe or `|| true`.
         set +e
-        "$BIN" gate "$LOG" --policy "$POLICY" --summary "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        cmd=("$BIN" gate "$LOG" --policy "$POLICY" --summary "${GITHUB_STEP_SUMMARY:-/dev/null}")
+        if [ -n "${PUB:-}" ]; then cmd+=(--pub "$PUB"); fi
+        if [ "${REQUIRE_SIGNED:-false}" = "true" ]; then cmd+=(--require-signed); fi
+        "${cmd[@]}"
         code=$?
         case "$code" in
           0) echo "::notice title=agentweir gate::the log verified and matches $POLICY" ;;
