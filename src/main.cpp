@@ -447,7 +447,7 @@ static int usage() {
                "  agentweir demo                      bundled harmless demo agent\n"
                "  agentweir audit LOGFILE             readable audit log + chain check\n"
                "  agentweir evidence LOGFILE --out report.html [--bundle FILE.zip]\n"
-               "  agentweir export LOGFILE --from DATE --to DATE --out bundle.zip [--report FILE.html]\n"
+               "  agentweir export LOGFILE --from DATE --to DATE [--out report.html] [--bundle FILE.zip]\n"
                "                  retention/date-range export pack (immutable bundle)\n"
                "  agentweir selftest\n"
                "  agentweir version\n"

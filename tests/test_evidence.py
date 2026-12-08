@@ -4,6 +4,7 @@
 The point of the bundle is that somebody without agentweir can check the log,
 so these tests do exactly that: extract the archive and run only `python3`.
 """
+import hashlib
 import os
 import re
 import shutil
@@ -55,6 +56,58 @@ def count_from(text, *prefixes):
     return None
 
 
+GENESIS = "0" * 64
+
+
+def chain_record(seq, prev, ts, type_, decision="allow", host="", port=443, reason="",
+                 agent="fixture", data=None):
+    """One log line hashed exactly the way the C++ writer hashes it."""
+    import json
+    fields = ['"v":2', '"seq":%d' % seq, '"id":"evt_%d"' % seq,
+              '"ts":"%s"' % ts, '"session":"retention"', '"agent":"%s"' % agent,
+              '"type":"%s"' % type_, '"layer":"net"',
+              '"confidence":"enforced"', '"decision":"%s"' % decision,
+              '"reason":"%s"' % reason]
+    if host:
+        fields += ['"conn":1', '"host":"%s"' % host, '"port":%d' % port,
+                   '"method":"CONNECT"']
+    if data is not None:
+        fields.append('"data":%s' % json.dumps(data, separators=(",", ":")))
+    body = "{" + ",".join(fields) + ',"prev":"' + prev + '"}'
+    h = hashlib.sha256(body.encode()).hexdigest()
+    return body[:-1] + ',"hash":"' + h + '"}'
+
+
+def make_dated_log(path):
+    """A verified chain spanning three days, so date filters can be checked."""
+    import json
+    specs = [
+        ("2026-12-01T23:59:59Z", dict(host="dec-one.example")),
+        ("2026-12-02T00:00:00Z", dict(host="dec-two.example", decision="deny",
+                                      reason="not on the allowlist")),
+        ("2026-12-02T12:00:00Z", dict(host="dec-two-b.example")),
+        ("2026-12-03T08:00:00Z", dict(host="dec-three.example", decision="deny",
+                                      reason="not on the allowlist")),
+        ("2026-12-03T09:30:00Z", dict(host="dec-three-b.example")),
+    ]
+    prev, lines = GENESIS, []
+    for i, (ts, kw) in enumerate(specs, 1):
+        line = chain_record(i, prev, ts, "net.connect", **kw)
+        lines.append(line)
+        prev = json.loads(line)["hash"]
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    return len(specs)
+
+
+def report_records(html):
+    """(shown, total-in-log) from the report's Records line."""
+    m = re.search(r"Records:</strong>\s*(\d+)(?:\s*\(of\s*(\d+) in log)?", html)
+    if not m:
+        return None, None
+    return int(m.group(1)), int(m.group(2)) if m.group(2) else None
+
+
 def make_demo_log():
     scratch = tempfile.mkdtemp(prefix="aw-dem-")
     r = run([BIN, "demo"], cwd=scratch)
@@ -90,6 +143,88 @@ def main():
     check("blocked section", "Blocked attempts" in html)
     check("limitations section", "Limitations (auto-generated)" in html)
     check("print CSS", "@media print" in html)
+
+    # --- retention/export: --from/--to scope the report -------------------
+    dated = os.path.join(d, "dated.jsonl")
+    total = make_dated_log(dated)
+    r = run([BIN, "verify", dated])
+    check("the dated fixture is a real chain", r.returncode == 0, r.stdout + r.stderr)
+
+    one_day = os.path.join(d, "one-day.html")
+    r = run([BIN, "evidence", dated, "--from", "2026-12-02", "--to", "2026-12-02",
+             "--out", one_day])
+    html = open(one_day).read() if os.path.exists(one_day) else ""
+    check("a one-day range exits 0", r.returncode == 0, r.stderr)
+    check("the one-day range keeps that day's records", report_records(html) == (2, total),
+          str(report_records(html)))
+    check("the report says it was filtered", "filtered by date range" in html)
+    check("the report names the requested period",
+          'Period filter:</strong> 2026-12-02 to 2026-12-02' in html, html[:600])
+    check("the report period is the filtered day",
+          "2026-12-02T00:00:00Z to 2026-12-02T12:00:00Z" in html)
+    check("records before the range are gone", "dec-one.example" not in html)
+    check("records after the range are gone", "dec-three" not in html)
+    check("the in-range host is still there", "dec-two.example" in html)
+    check("only the in-range block is listed", "dec-two.example" in html and
+          'not on the allowlist' in html)
+
+    from_only = os.path.join(d, "from-only.html")
+    r = run([BIN, "evidence", dated, "--from", "2026-12-03", "--out", from_only])
+    html = open(from_only).read() if os.path.exists(from_only) else ""
+    check("--from alone is an open-ended range", report_records(html) == (2, total),
+          str(report_records(html)))
+    check("--from drops earlier days", "dec-two" not in html and "dec-three" in html)
+
+    to_only = os.path.join(d, "to-only.html")
+    r = run([BIN, "evidence", dated, "--to", "2026-12-01", "--out", to_only])
+    html = open(to_only).read() if os.path.exists(to_only) else ""
+    check("--to alone is an open-ended range", report_records(html) == (1, total),
+          str(report_records(html)))
+    check("--to drops later days", "dec-one.example" in html and "dec-two" not in html)
+
+    precise = os.path.join(d, "precise.html")
+    r = run([BIN, "evidence", dated, "--from", "2026-12-02T00:00:01Z",
+             "--to", "2026-12-02T11:59:59Z", "--out", precise])
+    html = open(precise).read() if os.path.exists(precise) else ""
+    check("full timestamps filter inside a day", report_records(html) == (0, total),
+          str(report_records(html)))
+
+    edges = os.path.join(d, "edges.html")
+    r = run([BIN, "evidence", dated, "--from", "2026-12-02T00:00:00Z",
+             "--to", "2026-12-02T12:00:00Z", "--out", edges])
+    html = open(edges).read() if os.path.exists(edges) else ""
+    check("both range bounds are inclusive", report_records(html) == (2, total),
+          str(report_records(html)))
+
+    empty = os.path.join(d, "empty.html")
+    r = run([BIN, "evidence", dated, "--from", "2027-01-01", "--out", empty])
+    html = open(empty).read() if os.path.exists(empty) else ""
+    check("a range with no records is reported honestly", report_records(html) == (0, total),
+          str(report_records(html)))
+    check("the empty range still says how big the log is", "of %d in log" % total in html)
+    check("the empty range lists no hosts", "dec-" not in html)
+
+    exp_zip = os.path.join(d, "export.zip")
+    exp_html = os.path.join(d, "export.html")
+    r = run([BIN, "export", dated, "--from", "2026-12-02", "--to", "2026-12-02",
+             "--out", exp_html, "--bundle", exp_zip])
+    check("export exits 0", r.returncode == 0, r.stderr)
+    check("export writes the html report", os.path.exists(exp_html))
+    check("export writes the zip", os.path.exists(exp_zip))
+    exp_names = extract(exp_zip, os.path.join(d, "exportout")) if os.path.exists(exp_zip) else []
+    exp_dir = os.path.join(d, "exportout")
+    base = os.path.basename(dated)
+    inner_report = os.path.basename(exp_html)
+    check("the export zip has the report and the log",
+          base in exp_names and inner_report in exp_names, str(exp_names))
+    inner = ""
+    if os.path.exists(os.path.join(exp_dir, inner_report)):
+        inner = open(os.path.join(exp_dir, inner_report)).read()
+    check("the bundled report is the scoped one", report_records(inner) == (2, total),
+          str(report_records(inner)))
+    r = verify_in(exp_dir, base)
+    check("the export bundle still carries the whole verified log",
+          count_from(r.stdout, "UNVERIFIABLE:") == total, r.stdout + r.stderr)
 
     # --- bundle without a checkpoint --------------------------------------
     bundle = os.path.join(d, "bundle.zip")
