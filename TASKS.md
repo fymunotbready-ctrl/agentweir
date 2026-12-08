@@ -53,4 +53,4 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 - [ ] 9.2 Enforcement that does not depend on the agent cooperating (macOS seatbelt)
 - [ ] 9.3 Local step-level timeline with causal links (`timeline --json`)
 - [x] 9.4 Signed, diffable policy bundles (`policy keygen` / `sign` / `verify` / `diff`, Ed25519, 47 checks)
-- [ ] 9.5 Evidence as a merge blocker (`gate LOG --policy P` as a CI step)
+- [x] 9.5 Evidence as a merge blocker (`gate LOG --policy P` as a CI step)

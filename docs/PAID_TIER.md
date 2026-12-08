@@ -27,7 +27,7 @@ many people, and someone accountable for the record.
 | **Signed policy bundles** (`policy sign`, `policy verify`, `policy diff`) — one policy, every laptop, no server | – | yes | yes |
 | **Scheduled retention + export** (evidence kept for a contract period, exported on a schedule) | manual | yes | yes |
 | **Shared approval inbox** — every human decision on one record, not per laptop | – | yes | yes |
-| **CI gate** — build fails when the log shows a host outside the approved set | – | yes | yes |
+| **CI gate** (`gate LOG --policy P`, built 2026-12-08) — build fails when the log shows a host outside the approved set | – | yes | yes |
 | **SSO / OIDC** and per-team policy scoping | – | – | yes |
 | **Hosted retention** (optional, self-hosted first) | – | optional | optional |
 | Support | community | email, 2 business days | named contact, response target in contract |

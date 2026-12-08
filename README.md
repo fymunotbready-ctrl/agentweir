@@ -134,6 +134,7 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER...` | Relays MCP over stdio, records tool calls, enforces `deny_tool` |
 | `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |
 | `evidence LOGFILE [--out HTML] [--bundle ZIP]` | Report of the log, and/or a zip with the log, checkpoint and a standalone `verify.py` |
+| `gate LOGFILE --policy FILE [--summary FILE]` | CI check: exit 0 only if the log verifies and matches the policy; the findings are printed, and appended as markdown with `--summary` |
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block, plus a summary of proc/file/tool events |
 | `suggest LOGFILE` | Drafts a policy from what was observed |
 | `hall LOGFILE` | Supervisory scan: flags blocked connections, denied tools, deletions, best-effort records |
@@ -179,6 +180,42 @@ older bundle is still a signed bundle; review the diff before approving one.
 
 This is control-plane evidence: it records who approved which rules, not that a
 machine obeyed them. The log and the evidence bundle are what cover that.
+
+### Gate the merge on the log
+
+`agentweir gate` is the policy check a CI job can act on: the log must verify,
+and nothing in it may contradict the approved policy.
+```
+./agentweir gate audit.jsonl --policy policy.conf               # 0 / 1 / 2 / 3
+./agentweir gate audit.jsonl --policy policy.conf --summary "$GITHUB_STEP_SUMMARY"
+```
+It exits 1 on a connection to a host or port the policy does not allow (whether
+the proxy blocked it or only recorded that it would have), on a tool the policy
+denies, on a record the log marks as blocked, on a file write marked large (its
+contents were never hashed), and on any `best_effort` record, which is the
+program's own claim rather than something agentweir observed. Exit codes are
+**0** pass, **1** policy findings, **2** usage or unreadable input, **3** the log
+failed its own verification. 3 is neither a pass nor a policy verdict: it means
+there is nothing trustworthy to judge. `--summary FILE` appends a markdown
+section, findings table included, for `$GITHUB_STEP_SUMMARY`.
+
+`actions/agent-gate` wraps it, annotates the failure on the job page and
+re-raises the exit code instead of swallowing it:
+```yaml
+- uses: actions/checkout@v4
+- run: make
+- run: ./agentweir run --policy policy.conf --log audit.jsonl -- your-agent ...
+- uses: ./actions/agent-gate   # or fymunotbready-ctrl/agentweir/actions/agent-gate@v0.3.0
+  with:
+    log: audit.jsonl
+    policy: policy.conf
+    binary: ./agentweir
+```
+The gate reads the log; it does not re-run the agent, so it shows what happened,
+not what would happen. It cannot see records that were cut off before anyone
+checked (a signed `checkpoint` is what makes truncation visible), and it cannot
+check the contents of a file recorded by size alone. `examples/gate/` has two
+fixture logs and a policy: one passes, one names an unexpected host.
 
 ## What it does
 - Default-deny allowlist by hostname (exact or `*.suffix`) and port.
@@ -309,7 +346,7 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-347 checks, and which detector each kind of test ran under is listed below rather
+410 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
@@ -324,16 +361,19 @@ concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and
 consecutive runs on one chain) and 51 evidence-bundle checks (the shipped
 `verify.py` run on its own against an extracted bundle: tamper, truncation, no
 checkpoint, signed checkpoint with and without the key, rotated segments, and
-agreement with `agentweir verify` on the count and chain head) and 49
+agreement with `agentweir verify` on the count and chain head) 49
 policy-bundle checks (key generation and the RFC 8032 Ed25519 vectors, signing,
 a bundle edited after signing failing and naming the field, an unsigned bundle
 exiting 3 as unproven,
-an embedded policy the parser would reject, and semantic diff/rollback). The log
-chain is re-verified independently in Python, not only by our own verifier.
+an embedded policy the parser would reject, and semantic diff/rollback), and 63
+gate checks (exit codes for a matching log, an unexpected host, a denied tool, a
+large write, a best-effort record, a tampered log and a missing log; the markdown
+job summary; and one real proxy session). The log chain is re-verified
+independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles (299 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, gate (410 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 

@@ -1,0 +1,34 @@
+name: "agentweir gate"
+description: "Fail the job when an audit log contradicts the approved policy, and print the offending records in the job summary."
+inputs:
+  log:
+    description: "Path to the audit log (JSONL)"
+    required: true
+  policy:
+    description: "Path to the approved policy file"
+    required: true
+  binary:
+    description: "Path to the agentweir binary"
+    default: "agentweir"
+runs:
+  using: "composite"
+  steps:
+    - shell: bash
+      env:
+        LOG: ${{ inputs.log }}
+        POLICY: ${{ inputs.policy }}
+        BIN: ${{ inputs.binary }}
+      run: |
+        # The gate's exit code is the whole point of this action, so it is
+        # captured and re-raised instead of being lost to a pipe or `|| true`.
+        set +e
+        "$BIN" gate "$LOG" --policy "$POLICY" --summary "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        code=$?
+        case "$code" in
+          0) echo "::notice title=agentweir gate::the log verified and matches $POLICY" ;;
+          1) echo "::error title=agentweir gate::the log contradicts $POLICY (see the job summary)" ;;
+          2) echo "::error title=agentweir gate::could not read the log or the policy" ;;
+          3) echo "::error title=agentweir gate::the log failed verification, so nothing was checked" ;;
+          *) echo "::error title=agentweir gate::unexpected exit code $code" ;;
+        esac
+        exit "$code"

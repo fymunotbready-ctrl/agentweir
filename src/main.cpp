@@ -5,6 +5,7 @@
 //   agentweir mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER [ARGS...]
 //   agentweir emit   --log FILE  (JSON event on stdin)
 //   agentweir check  --policy FILE HOST:PORT [METHOD]
+//   agentweir gate   LOG --policy FILE [--summary FILE]
 //   agentweir verify LOGFILE [--key FILE]
 //   agentweir checkpoint LOGFILE [--key FILE]
 //   agentweir selftest
@@ -440,6 +441,7 @@ static int usage() {
                "  agentweir policy sign FILE [--key KEYFILE] [--out BUNDLE]\n"
                "  agentweir policy verify BUNDLE --pub KEYFILE\n"
                "  agentweir policy diff OLD NEW        semantic changes (exit 1 if any)\n"
+               "  agentweir gate LOG --policy FILE [--summary FILE]  CI check: log vs policy\n"
                "  agentweir demo                      bundled harmless demo agent\n"
                "  agentweir audit LOGFILE             readable audit log + chain check\n"
                "  agentweir evidence LOGFILE --out report.html [--bundle FILE.zip]\n"
@@ -1116,6 +1118,193 @@ static int cmd_check(const Opts& o) {
   }
   std::cout << "ALLOW\n";
   return 0;
+}
+
+// ---- gate: the log as a merge blocker -------------------------------------
+//
+// A CI step needs one answer it can trust: the log verified, and nothing in it
+// contradicts the approved policy. `gate` reads the log and the policy and
+// nothing else - no network, no server, and it never writes to the log.
+//
+// The exit codes are distinct so a job can tell a policy finding from a log
+// that cannot be trusted at all:
+//   0  the log verified and matches the policy
+//   1  the log contradicts the policy (each finding is printed)
+//   2  usage error, or the log or policy could not be read
+//   3  the log failed verification, so no policy judgement can be made
+//
+// Two rules, because either vantage point can see a contradiction:
+//   - the record says the proxy blocked it (deny / monitor_would_deny), which
+//     means the action happened outside the then-current policy; and
+//   - the record would be denied by the policy that is approved *now*, which
+//     catches a log written under a looser policy than the one merged.
+// Large writes and best_effort records are findings on their own: their content
+// cannot be checked, so they cannot be signed off by a green build.
+struct GateFinding {
+  uint64_t seq = 0;
+  std::string ts, type, detail;
+};
+
+// Markdown table cells: a hostname cannot contain '|', but a reason string
+// could, and a stray pipe would silently split the table in the job summary.
+static std::string md_cell(const std::string& s) {
+  std::string out;
+  for (char c : s) {
+    if (c == '|') out += "\\|";
+    else if (c == '\n' || c == '\r') out += ' ';
+    else out.push_back(c);
+  }
+  return out;
+}
+
+// Appends a job-summary section. Appending (not truncating) means several logs
+// can be gated in one job and all of their summaries survive.
+static void gate_write_summary(const std::string& path, const std::string& log,
+                               const std::string& policy, size_t records,
+                               const std::vector<GateFinding>& findings,
+                               const std::string& chain_error) {
+  if (path.empty()) return;
+  std::ofstream f(path, std::ios::app);
+  if (!f) {
+    std::cerr << "warning: could not write the summary file: " << path << "\n";
+    return;
+  }
+  if (!chain_error.empty()) {
+    f << "\n### agentweir gate: FAILED (the log did not verify)\n\n"
+      << "`" << md_cell(log) << "` could not be checked: " << md_cell(chain_error) << "\n\n"
+      << "This is not a policy finding. The log cannot be trusted, so the gate made no\n"
+      << "policy judgement at all. Run `agentweir verify " << md_cell(log) << "`.\n";
+    return;
+  }
+  f << "\n### agentweir gate: " << (findings.empty() ? "PASS" : "FAIL") << "\n\n"
+    << "`" << md_cell(log) << "` against `" << md_cell(policy) << "`: " << records
+    << " record(s), " << findings.size() << " finding(s).\n\n";
+  if (!findings.empty()) {
+    f << "| seq | time | record | finding |\n|---|---|---|---|\n";
+    for (const auto& x : findings)
+      f << "| " << x.seq << " | " << md_cell(x.ts) << " | " << md_cell(x.type) << " | "
+        << md_cell(x.detail) << " |\n";
+    f << "\n";
+  }
+  f << "Log chain: verified. The gate reads the log only; it does not re-run the agent.\n";
+}
+
+static int cmd_gate(int argc, char** argv) {
+  std::string log_path, policy_path, summary_path;
+  for (int i = 2; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--policy" && i + 1 < argc) policy_path = argv[++i];
+    else if (a == "--summary" && i + 1 < argc) summary_path = argv[++i];
+    else if (a.rfind("--", 0) != 0 && log_path.empty()) log_path = a;
+    else {
+      std::cerr << "error: unknown option " << a << "\n";
+      std::cerr << "usage: agentweir gate LOG --policy FILE [--summary FILE]\n";
+      return 2;
+    }
+  }
+  if (log_path.empty() || policy_path.empty()) {
+    std::cerr << "usage: agentweir gate LOG --policy FILE [--summary FILE]\n";
+    return 2;
+  }
+
+  std::vector<std::string> lines;
+  {
+    std::ifstream probe(log_path);
+    if (!probe) {
+      std::cerr << "error: cannot read log: " << log_path << "\n";
+      return 2;
+    }
+    for (const std::string& seg : AuditLog::segments(log_path)) {
+      std::ifstream in(seg);
+      std::string line;
+      while (std::getline(in, line)) lines.push_back(line);
+    }
+  }
+
+  Policy pol;
+  try {
+    pol = Policy::load(policy_path);
+  } catch (const std::exception& e) {
+    std::cerr << "error: cannot use policy: " << e.what() << "\n";
+    return 2;
+  }
+
+  std::string verr, last;
+  uint64_t count = 0, seq = 0;
+  if (!AuditLog::verify_locked(log_path, verr, count, last, seq)) {
+    std::cerr << "FAILED: the log did not pass verification: " << verr << "\n"
+              << "  This is not a policy finding. The log cannot be trusted, so the gate\n"
+              << "  makes no judgement at all (exit 3). Run 'agentweir verify " << log_path
+              << "' for the full report.\n";
+    gate_write_summary(summary_path, log_path, policy_path, lines.size(), {}, verr);
+    return 3;
+  }
+
+  std::vector<GateFinding> findings;
+  uint64_t connections = 0, tool_calls = 0;
+  auto add = [&](uint64_t s, const std::string& ts, const std::string& type,
+                 const std::string& detail) {
+    findings.push_back(GateFinding{s, ts, type, detail});
+  };
+  for (const auto& l : lines) {
+    const std::string type = field_str(l, "type");
+    const std::string decision = field_str(l, "decision");
+    const std::string confidence = field_str(l, "confidence");
+    const std::string ts = field_str(l, "ts");
+    const uint64_t s = static_cast<uint64_t>(field_num(l, "seq"));
+    const bool recorded_block = decision == "deny" || decision == "monitor_would_deny";
+
+    // The program's own claim, not something agentweir watched happen.
+    if (confidence == "best_effort")
+      add(s, ts, type, "best_effort record: reported by the program, not observed by agentweir");
+
+    if (type == "net.connect") {
+      ++connections;
+      const std::string host = field_str(l, "host");
+      const int port = static_cast<int>(field_num(l, "port"));
+      const std::string method = field_str(l, "method");
+      std::string reason;
+      const bool bad = !host.empty() &&
+                       violates_policy(pol, host, port, method, method == "CONNECT", reason);
+      if (bad || recorded_block) {
+        std::string detail = host + ":" + std::to_string(port);
+        if (!method.empty()) detail += " (" + method + ")";
+        if (bad) detail += ": " + reason;
+        if (recorded_block) detail += "; the proxy recorded " + decision;
+        add(s, ts, type, detail);
+      }
+    } else if (type == "tool.call") {
+      ++tool_calls;
+      const std::string name = field_str(l, "tool");
+      const bool denied = !name.empty() && pol.tool_denied(name);
+      if (denied || recorded_block) {
+        std::string detail = "tool \"" + (name.empty() ? std::string("(unreadable name)") : name) + "\"";
+        if (denied) detail += " is denied by the policy";
+        if (recorded_block) detail += "; the proxy recorded " + decision;
+        add(s, ts, type, detail);
+      }
+    } else if (type == "file.write" && l.find("\"large\":true") != std::string::npos) {
+      add(s, ts, type, "large file write: size recorded, contents not hashed");
+    }
+  }
+
+  if (findings.empty()) {
+    std::cout << "PASS: " << lines.size() << " record(s) match " << policy_path << " ("
+              << connections << " connection(s), " << tool_calls << " tool call(s)); "
+                 "the chain verified\n";
+    if (lines.empty())
+      std::cout << "note: the log has no records, so the policy check had nothing to examine\n";
+    gate_write_summary(summary_path, log_path, policy_path, lines.size(), findings, "");
+    return 0;
+  }
+  std::cout << "FAIL: " << findings.size() << " finding(s) in " << lines.size()
+            << " record(s) contradict " << policy_path << "\n";
+  for (size_t i = 0; i < findings.size(); ++i)
+    std::cout << "  " << (i + 1) << ". seq " << findings[i].seq << " (" << findings[i].ts
+              << ", " << findings[i].type << "): " << findings[i].detail << "\n";
+  std::cout << "The log chain verified; these are policy findings (exit 1)\n";
+  gate_write_summary(summary_path, log_path, policy_path, lines.size(), findings, "");
+  return 1;
 }
 
 // ---- command and file capture (run --watch) ------------------------------
@@ -3254,6 +3443,7 @@ int main(int argc, char** argv) {
     }
     if (cmd == "push") return cmd_push(argc, argv);
     if (cmd == "pull") return cmd_pull(argc, argv);
+    if (cmd == "gate") return cmd_gate(argc, argv);
     if (cmd == "evidence") return cmd_evidence(argc, argv);
     if (cmd == "policy") return cmd_policy(argc, argv);
     if (cmd == "wrap") return cmd_wrap(argc, argv);

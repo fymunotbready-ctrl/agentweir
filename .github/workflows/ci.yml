@@ -72,3 +72,39 @@ jobs:
         with:
           path: tools/testdata/risky_mcp.json
           fail-on-high: "false"
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make
+      - name: The gate exits 0 for a log that matches its policy
+        run: ./agentweir gate examples/gate/audit.jsonl --policy examples/gate/policy.conf
+      - name: The gate exits 1 for a host outside the policy
+        run: |
+          set +e
+          ./agentweir gate examples/gate/bad.jsonl --policy examples/gate/policy.conf
+          test $? -eq 1
+      - name: The gate exits 3 for a tampered log
+        run: |
+          cp examples/gate/audit.jsonl "$RUNNER_TEMP/tampered.jsonl"
+          sed -i 's/api.example.com/api.examples.com/' "$RUNNER_TEMP/tampered.jsonl"
+          set +e
+          ./agentweir gate "$RUNNER_TEMP/tampered.jsonl" --policy examples/gate/policy.conf
+          test $? -eq 3
+      - name: The action passes a matching log and writes the job summary
+        uses: ./actions/agent-gate
+        with:
+          log: examples/gate/audit.jsonl
+          policy: examples/gate/policy.conf
+          binary: ./agentweir
+      - name: The action fails a log that contradicts the policy
+        id: gate-bad
+        continue-on-error: true
+        uses: ./actions/agent-gate
+        with:
+          log: examples/gate/bad.jsonl
+          policy: examples/gate/policy.conf
+          binary: ./agentweir
+      - name: The expected outcome is a failed step, not a skipped check
+        run: test "${{ steps.gate-bad.outcome }}" = "failure"

@@ -3,4 +3,8 @@ agentweir-asan
 agentweir-tsan
 dist/
 *.jsonl
+# The gate fixtures are checked in on purpose: CI gates them, so they must exist.
+!examples/gate/*.jsonl
+# Advisory lock files created next to a log by `verify`/`gate`.
+*.jsonl.lock
 __pycache__/

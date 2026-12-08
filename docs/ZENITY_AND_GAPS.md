@@ -133,18 +133,36 @@ a diff.
   not a new dependency: SHA-512, field arithmetic and the signing code are in the
   tree, and the unused Salsa20/Poly1305/crypto_box parts are not shipped.
 
-### 4.5 Evidence as a merge blocker
+### 4.5 Evidence as a merge blocker — **built**
 `agentweir gate LOG --policy P` exits non-zero when the log contradicts the
 approved policy (unexpected host, denied tool, large write, best-effort-only
 records), usable as a CI step.
-- AC: exit codes tested for pass, unexpected host, tampered log, and missing log;
-  a GitHub Action wrapper prints the offending records in the job summary.
+- Two rules, because either vantage point can see a contradiction: a record the
+  proxy marked blocked (`deny` / `monitor_would_deny`), and a record the policy
+  approved *now* would deny, which catches a log written under a looser policy
+  than the one merged. Large writes and `best_effort` records are findings on
+  their own: their contents cannot be checked, so a green build cannot sign them
+  off. `gate` reads the log and the policy only, and never writes to the log.
+- Exit codes: 0 pass, 1 policy findings, 2 usage or unreadable input, **3 the log
+  failed its own verification** (no judgement is made at all). A CI step can
+  therefore tell "the agent did something outside the policy" from "this log
+  cannot be trusted".
+- AC: met in `tests/test_gate.py` (63 checks): exit 0 for a matching log, exit 1
+  for an unexpected host, a disallowed port and method, a denied tool, a large
+  write, a best-effort record and a recorded block under a since-widened policy,
+  exit 2 for a missing log, missing policy, bad policy and bad usage, exit 3 for
+  a tampered log (and the four codes are shown to be distinct); `--summary`
+  markdown with a findings table, appended rather than overwritten; the log is
+  left byte-identical. One check runs the real proxy and one the real `emit`
+  path, so the gate is not only tested on synthetic records. The action wrapper
+  is `actions/agent-gate/action.yml` (composite, re-raises the exit code) and
+  `examples/gate/` holds the fixtures `ci.yml` gates.
 
 ## 5. The quality bar, stated as numbers
 
 "Much better" is only credible if it is countable. Targets for v0.4:
 
-- Test count above 300 (currently 347), with the same ASan/UBSan + TSan matrix.
+- Test count above 300 (currently 410), with the same ASan/UBSan + TSan matrix.
 - **Zero** outbound connections from the tool: a test that runs the whole suite
   under a network namespace with no route out, and a check in CI that the binary
   contains no HTTP client symbols.
