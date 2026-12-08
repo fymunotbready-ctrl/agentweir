@@ -134,7 +134,7 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER...` | Relays MCP over stdio, records tool calls, enforces `deny_tool` |
 | `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |
 | `evidence LOGFILE [--out HTML] [--bundle ZIP]` | Report of the log, and/or a zip with the log, checkpoint and a standalone `verify.py` |
-| `gate LOGFILE --policy FILE [--summary FILE]` | CI check: exit 0 only if the log verifies and matches the policy; the findings are printed, and appended as markdown with `--summary` |
+| `gate LOGFILE --policy FILE\|BUNDLE [--pub KEYFILE] [--require-signed] [--summary FILE]` | CI check: exit 0 only if the log verifies and matches the policy; a signed bundle is verified first, and `--require-signed` refuses a plain file. Findings are printed, and appended as markdown with `--summary` |
 | `timeline LOGFILE [--json] [--session ID]` | One ordered view of the log per session, with the causal edges the records support; `--json` follows [`docs/timeline.schema.json`](docs/timeline.schema.json) |
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block, plus a summary of proc/file/tool events |
 | `suggest LOGFILE` | Drafts a policy from what was observed |
@@ -195,10 +195,25 @@ the proxy blocked it or only recorded that it would have), on a tool the policy
 denies, on a record the log marks as blocked, on a file write marked large (its
 contents were never hashed), and on any `best_effort` record, which is the
 program's own claim rather than something agentweir observed. Exit codes are
-**0** pass, **1** policy findings, **2** usage or unreadable input, **3** the log
-failed its own verification. 3 is neither a pass nor a policy verdict: it means
-there is nothing trustworthy to judge. `--summary FILE` appends a markdown
-section, findings table included, for `$GITHUB_STEP_SUMMARY`.
+**0** pass, **1** policy findings, **2** usage or unreadable input, **3** no
+judgement: the log failed its own verification, or the policy cannot be shown to
+be approved. 3 is neither a pass nor a policy verdict: it means there is nothing
+trustworthy to judge. `--summary FILE` appends a markdown section, findings table
+included, for `$GITHUB_STEP_SUMMARY`.
+
+`--policy` also takes a **signed policy bundle**, checked by the same code
+`policy verify` uses, so a merge can be gated on the policy that was actually
+approved rather than on whatever sits at a path:
+```
+./agentweir policy sign policy.conf --key team.key --out policy.bundle
+./agentweir gate audit.jsonl --policy policy.bundle --pub team.pub --require-signed
+```
+An unsigned bundle exits **3** (`UNPROVEN`), a bundle edited after signing exits
+3 and names the field, and a bundle signed by a key other than `--pub` exits 3:
+in each case the gate has no trusted policy, so it makes no judgement. The gate
+prints the bundle name and digest it used, so the run says which rules it
+applied. `--require-signed` refuses a plain policy file the same way, which is
+what a CI job wants; without those flags a plain file still works, for local use.
 
 `actions/agent-gate` wraps it, annotates the failure on the job page and
 re-raises the exit code instead of swallowing it:
@@ -379,7 +394,7 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-478 checks, and which detector each kind of test ran under is listed below rather
+573 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
@@ -398,20 +413,29 @@ agreement with `agentweir verify` on the count and chain head) 49
 policy-bundle checks (key generation and the RFC 8032 Ed25519 vectors, signing,
 a bundle edited after signing failing and naming the field, an unsigned bundle
 exiting 3 as unproven,
-an embedded policy the parser would reject, and semantic diff/rollback), and 63
+an embedded policy the parser would reject, and semantic diff/rollback), 90
 gate checks (exit codes for a matching log, an unexpected host, a denied tool, a
 large write, a best-effort record, a tampered log and a missing log; the markdown
-job summary; and one real proxy session), and 68 timeline checks (the document
+job summary; one real proxy session; and signed policy bundles: a signed bundle
+passing and still catching a contradicting log, an unsigned bundle exiting 3 as
+unproven, a bundle edited after signing naming `sha256`, the wrong `--pub`,
+`--require-signed` refusing a plain file, and a tampered log still exiting 3),
+68 timeline checks (the document
 validated against the published schema, the golden document matched byte for
 byte, two runs and a second locale and timezone agreeing byte for byte, both
 edge kinds and their sort order, no edge across sessions, no step edge before a
-tool call, `--session`, and exit 3 on an edited log with nothing on stdout). The
+tool call, `--session`, and exit 3 on an edited log with nothing on stdout), and
+68 init-template checks (every `init` preset and template file parses as written
+and again with every `# key = value` example line uncommented, no plural
+`deny_methods` and no comma-separated `deny_*` list, the presets name themselves
+and differ, and a generated default-deny file allows what it lists while denying
+anything else). The
 log chain is re-verified
 independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, gate, timeline (478 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, init templates, gate, timeline (573 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 

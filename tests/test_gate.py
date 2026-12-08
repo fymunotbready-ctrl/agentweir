@@ -259,6 +259,98 @@ for log, pol in [(good, POL), (evil, POL), (tampered, POL), (os.path.join(TMP, "
     codes.add(run("gate", log, "--policy", pol).returncode)
 check("the four outcomes use four different exit codes", codes == {0, 1, 2, 3}, str(codes))
 
+print("== the policy must be provable: signed bundles")
+K1 = os.path.join(TMP, "signer.key")
+K2 = os.path.join(TMP, "other.key")
+kg1 = run("policy", "keygen", "--out", K1)
+kg2 = run("policy", "keygen", "--out", K2)
+check("the tests can create signing keys", kg1.returncode == 0 and kg2.returncode == 0,
+      kg1.stderr + kg2.stderr)
+
+BUNDLE = os.path.join(TMP, "signed.bundle")
+sg = run("policy", "sign", POL, "--key", K1, "--out", BUNDLE)
+check("the gate's policy can be signed", sg.returncode == 0 and os.path.exists(BUNDLE), sg.stderr)
+
+
+def pub_of(bundle, name):
+    pub = json.loads(open(bundle).read())["pub"]
+    path = os.path.join(TMP, name)
+    with open(path, "w") as f:
+        f.write(pub + "\n")
+    return path
+
+
+PUB = pub_of(BUNDLE, "signer.pub")
+OTHER_BUNDLE = os.path.join(TMP, "other.bundle")
+run("policy", "sign", POL, "--key", K2, "--out", OTHER_BUNDLE)
+OTHER_PUB = pub_of(OTHER_BUNDLE, "other.pub")
+
+check("policy verify accepts the bundle the gate is about to use",
+      run("policy", "verify", BUNDLE, "--pub", PUB).returncode == 0)
+
+r = run("gate", good, "--policy", BUNDLE, "--pub", PUB)
+check("a signed bundle gates the log like a policy file", r.returncode == 0,
+      r.stdout + r.stderr)
+check("the gate prints which bundle and key it used",
+      "policy bundle:" in r.stdout and "signed ed25519" in r.stdout, r.stdout)
+check("the pass line names the bundle path", BUNDLE in r.stdout, r.stdout)
+r = run("gate", good, "--policy", BUNDLE, "--pub", PUB, "--require-signed")
+check("--require-signed with a signed bundle is the CI form and passes", r.returncode == 0,
+      r.stdout + r.stderr)
+
+r = run("gate", evil, "--policy", BUNDLE, "--pub", PUB)
+check("a signed policy still fails the log that contradicts it", r.returncode == 1, r.stdout)
+check("the signed-policy finding names the host", "evil.example" in r.stdout, r.stdout)
+
+r = run("gate", tampered, "--policy", BUNDLE, "--pub", PUB)
+check("a tampered log still exits 3 under a signed policy", r.returncode == 3,
+      r.stdout + r.stderr)
+
+r = run("gate", good, "--policy", BUNDLE)
+check("a signed bundle without --pub exits 2", r.returncode == 2, r.stdout + r.stderr)
+check("and says to pass the public key", "--pub" in r.stderr, r.stderr)
+
+r = run("gate", good, "--policy", BUNDLE, "--pub", OTHER_PUB)
+check("a bundle signed by another key exits 3", r.returncode == 3, r.stdout + r.stderr)
+check("the wrong-key refusal names the field", 'field "pub"' in r.stderr, r.stderr)
+
+UNSIGNED = os.path.join(TMP, "unsigned.bundle")
+run("policy", "sign", POL, "--out", UNSIGNED)
+r = run("gate", good, "--policy", UNSIGNED, "--require-signed")
+check("an unsigned bundle exits 3", r.returncode == 3, r.stdout + r.stderr)
+check("an unsigned bundle is UNPROVEN, not a pass", "UNPROVEN" in r.stderr and "PASS" not in r.stdout,
+      r.stdout + r.stderr)
+check("an unsigned bundle gives no policy verdict", "FAIL:" not in r.stdout, r.stdout)
+r = run("gate", good, "--policy", UNSIGNED)
+check("an unsigned bundle exits 3 even without --require-signed", r.returncode == 3,
+      r.stdout + r.stderr)
+
+EDITED = os.path.join(TMP, "edited.bundle")
+b = json.loads(open(BUNDLE).read())
+b["sha256"] = ("0" if b["sha256"][0] != "0" else "1") + b["sha256"][1:]
+open(EDITED, "w").write(json.dumps(b, separators=(",", ":")) + "\n")
+r = run("gate", good, "--policy", EDITED, "--pub", PUB)
+check("a bundle edited after signing exits 3", r.returncode == 3, r.stdout + r.stderr)
+check("the edit refusal names the field", "sha256" in r.stderr, r.stderr)
+
+r = run("gate", good, "--policy", POL, "--require-signed")
+check("--require-signed refuses a plain policy file with exit 3", r.returncode == 3,
+      r.stdout + r.stderr)
+check("the refusal explains how to sign it", "policy sign" in r.stderr, r.stderr)
+r = run("gate", good, "--policy", POL, "--pub", PUB)
+check("--pub without a bundle exits 3", r.returncode == 3, r.stdout + r.stderr)
+r = run("gate", good, "--policy", POL)
+check("a plain policy file still works without those flags", r.returncode == 0,
+      r.stdout + r.stderr)
+
+sum_proven = os.path.join(TMP, "sum-proven.md")
+run("gate", good, "--policy", UNSIGNED, "--summary", sum_proven)
+text = open(sum_proven).read() if os.path.exists(sum_proven) else ""
+check("an unproven policy writes its own summary heading", "NO VERDICT" in text, text)
+check("that summary claims no verdict either way",
+      "gate: PASS" not in text and "gate: FAIL" not in text, text)
+check("that summary says it is not a policy finding", "not a policy finding" in text, text)
+
 print("== through the real proxy")
 
 

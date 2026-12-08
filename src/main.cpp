@@ -5,7 +5,7 @@
 //   agentweir mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER [ARGS...]
 //   agentweir emit   --log FILE  (JSON event on stdin)
 //   agentweir check  --policy FILE HOST:PORT [METHOD]
-//   agentweir gate   LOG --policy FILE [--summary FILE]
+//   agentweir gate   LOG --policy FILE|BUNDLE [--pub KEYFILE] [--require-signed] [--summary FILE]
 //   agentweir verify LOGFILE [--key FILE]
 //   agentweir checkpoint LOGFILE [--key FILE]
 //   agentweir selftest
@@ -441,7 +441,8 @@ static int usage() {
                "  agentweir policy sign FILE [--key KEYFILE] [--out BUNDLE]\n"
                "  agentweir policy verify BUNDLE --pub KEYFILE\n"
                "  agentweir policy diff OLD NEW        semantic changes (exit 1 if any)\n"
-               "  agentweir gate LOG --policy FILE [--summary FILE]  CI check: log vs policy\n"
+               "  agentweir gate LOG --policy FILE|BUNDLE [--pub KEYFILE] [--require-signed]\n"
+               "                  [--summary FILE]  CI check: log vs policy\n"
                "  agentweir timeline LOG [--json] [--session ID]  ordered steps + causal edges\n"
                "  agentweir demo                      bundled harmless demo agent\n"
                "  agentweir audit LOGFILE             readable audit log + chain check\n"
@@ -838,10 +839,12 @@ static int cmd_init_preset(const std::string& preset, const std::string& path) {
   for (const auto& h : hosts) f << "allow = " << h << "\n";
   f << "\n# Private/internal addresses are blocked by default.\n";
   f << "# To allow one: allow_private = myhost\n\n";
-  f << "# Per-verb blocking for plain HTTP (optional).\n";
-  f << "# deny_methods = POST,DELETE\n\n";
-  f << "# MCP tool calls: deny by tool name (name filtering only).\n";
-  f << "# deny_tool = shell_exec,run_command\n";
+  f << "# Per-verb blocking for plain HTTP (optional; one verb per line).\n";
+  f << "# deny_method = POST\n";
+  f << "# deny_method = DELETE\n\n";
+  f << "# MCP tool calls: deny by tool name, one name per line (name filtering only).\n";
+  f << "# deny_tool = shell_exec\n";
+  f << "# deny_tool = run_command\n";
   f.close();
   std::cout << "wrote " << path << " (preset " << preset << ")\n";
   std::cout << "REVIEW THIS FILE: host list is a starting point, not a guarantee.\n";
@@ -857,14 +860,16 @@ static int cmd_init(const std::string& path) {
        "mode = enforce\n\n"
        "# Network: allow exact hosts and *.suffix, with ports.\n"
        "allow = localhost\nallow = 127.0.0.1\n"
-       "# allow = api.openai.com:443\n"
-       "# allow = *.github.com:443\n\n"
+       "# allow = api.openai.com\n"
+       "# allow = *.github.com\n\n"
        "# Private/internal addresses are blocked by default.\n"
        "# To allow one: allow_private = myhost\n\n"
-       "# Per-verb blocking for plain HTTP (optional).\n"
-       "# deny_methods = POST,DELETE\n\n"
-       "# MCP tool calls: deny by tool name (name filtering only).\n"
-       "# deny_tool = shell_exec,run_command\n\n"
+       "# Per-verb blocking for plain HTTP (optional; one verb per line).\n"
+       "# deny_method = POST\n"
+       "# deny_method = DELETE\n\n"
+       "# MCP tool calls: deny by tool name, one name per line (name filtering only).\n"
+       "# deny_tool = shell_exec\n"
+       "# deny_tool = run_command\n\n"
        "# Audit log settings are CLI flags, not policy keys.\n";
   f.close();
   std::cout << "wrote " << path << "\n";
@@ -1054,6 +1059,12 @@ static int cmd_policy_explain(const std::string& path) {
   }
 }
 
+// Defined next to `policy verify`, because the gate must accept exactly what
+// that command accepts: the same bundle parser, the same signature check.
+static int gate_load_policy(const std::string& path, const std::string& pub_path,
+                            bool require_signed, Policy& pol, std::string& provenance,
+                            std::string& msg);
+
 static int cmd_policy_keygen(int argc, char** argv);
 static int cmd_policy_sign(int argc, char** argv);
 static int cmd_policy_verify(int argc, char** argv);
@@ -1132,7 +1143,14 @@ static int cmd_check(const Opts& o) {
 //   0  the log verified and matches the policy
 //   1  the log contradicts the policy (each finding is printed)
 //   2  usage error, or the log or policy could not be read
-//   3  the log failed verification, so no policy judgement can be made
+//   3  no judgement can be made: the log failed verification, or the policy it
+//      was given cannot be shown to be approved (an unsigned or edited bundle,
+//      or a plain file where --require-signed asked for a signed bundle)
+//
+// `--policy` takes a plain policy file or a signed bundle. A bundle is checked
+// by the same code `policy verify` uses, so gating a merge on a policy nobody
+// signed is refused rather than assumed; `--require-signed` makes the same true
+// of a plain file, which is what a CI job wants.
 //
 // Two rules, because either vantage point can see a contradiction:
 //   - the record says the proxy blocked it (deny / monitor_would_deny), which
@@ -1148,6 +1166,26 @@ struct GateFinding {
 
 // Markdown table cells: a hostname cannot contain '|', but a reason string
 // could, and a stray pipe would silently split the table in the job summary.
+// A policy that cannot be shown to be approved is neither a log failure nor a
+// policy finding, so its summary section says exactly that instead of reusing
+// either heading.
+static std::string md_cell(const std::string& s);
+
+static void gate_write_untrusted_summary(const std::string& path, const std::string& log,
+                                         const std::string& reason) {
+  if (path.empty()) return;
+  std::ofstream f(path, std::ios::app);
+  if (!f) {
+    std::cerr << "warning: could not write the summary file: " << path << "\n";
+    return;
+  }
+  f << "\n### agentweir gate: NO VERDICT (the policy is unproven)\n\n"
+    << "`" << md_cell(log) << "` was not judged: " << md_cell(reason) << "\n\n"
+    << "This is not a policy finding. Without a policy that can be shown to be\n"
+    << "approved there is nothing to compare the log against. Check it with\n"
+    << "`agentweir policy verify BUNDLE --pub KEYFILE` and gate the signed bundle.\n";
+}
+
 static std::string md_cell(const std::string& s) {
   std::string out;
   for (char c : s) {
@@ -1190,21 +1228,27 @@ static void gate_write_summary(const std::string& path, const std::string& log,
   f << "Log chain: verified. The gate reads the log only; it does not re-run the agent.\n";
 }
 
+static const char* kGateUsage =
+    "agentweir gate LOG --policy FILE|BUNDLE [--pub KEYFILE] [--require-signed] [--summary FILE]";
+
 static int cmd_gate(int argc, char** argv) {
-  std::string log_path, policy_path, summary_path;
+  std::string log_path, policy_path, pub_path, summary_path;
+  bool require_signed = false;
   for (int i = 2; i < argc; ++i) {
     const std::string a = argv[i];
     if (a == "--policy" && i + 1 < argc) policy_path = argv[++i];
+    else if (a == "--pub" && i + 1 < argc) pub_path = argv[++i];
     else if (a == "--summary" && i + 1 < argc) summary_path = argv[++i];
+    else if (a == "--require-signed") require_signed = true;
     else if (a.rfind("--", 0) != 0 && log_path.empty()) log_path = a;
     else {
       std::cerr << "error: unknown option " << a << "\n";
-      std::cerr << "usage: agentweir gate LOG --policy FILE [--summary FILE]\n";
+      std::cerr << "usage: " << kGateUsage << "\n";
       return 2;
     }
   }
   if (log_path.empty() || policy_path.empty()) {
-    std::cerr << "usage: agentweir gate LOG --policy FILE [--summary FILE]\n";
+    std::cerr << "usage: " << kGateUsage << "\n";
     return 2;
   }
 
@@ -1223,12 +1267,22 @@ static int cmd_gate(int argc, char** argv) {
   }
 
   Policy pol;
-  try {
-    pol = Policy::load(policy_path);
-  } catch (const std::exception& e) {
-    std::cerr << "error: cannot use policy: " << e.what() << "\n";
-    return 2;
+  std::string provenance, policy_err;
+  const int policy_status =
+      gate_load_policy(policy_path, pub_path, require_signed, pol, provenance, policy_err);
+  if (policy_status == 3) {
+    std::cerr << "UNPROVEN: " << policy_err << "\n"
+              << "  A policy that cannot be shown to be approved is not a policy the gate\n"
+              << "  will judge against, so there is no verdict (exit 3). Sign it with\n"
+              << "  'agentweir policy sign', and pass --pub with the signer's public key.\n";
+    gate_write_untrusted_summary(summary_path, log_path, policy_err);
+    return 3;
   }
+  if (policy_status != 0) {
+    std::cerr << "error: cannot use policy: " << policy_err << "\n";
+    return policy_status;
+  }
+  if (!provenance.empty()) std::cout << provenance << "\n";
 
   std::string verr, last;
   uint64_t count = 0, seq = 0;
@@ -3339,6 +3393,80 @@ static int cmd_policy_verify(int argc, char** argv) {
     std::cout << "  unsigned: the digest is self-consistent, but anyone could have written it\n";
   else
     std::cout << "  signed: ed25519, public key " << b.pub << "\n";
+  return 0;
+}
+
+// The gate's policy input. A plain policy file is used as written; a bundle is
+// used only when its signature verifies with the signer's public key, which is
+// the same check `policy verify` makes. Unsigned is UNPROVEN, not approved, and
+// an edited bundle is refused - both exit 3, because the gate then has no
+// trusted policy to compare the log against. --require-signed extends that to a
+// plain file, so a CI job can demand provenance rather than trust a path.
+// Returns 0 usable, 2 bad invocation or unreadable input, 3 unproven.
+static int gate_load_policy(const std::string& path, const std::string& pub_path,
+                            bool require_signed, Policy& pol, std::string& provenance,
+                            std::string& msg) {
+  const std::string raw = read_file_bytes(path);
+  if (raw.empty()) {
+    msg = "cannot read " + path;
+    return 2;
+  }
+  const std::string text = rstrip(raw);
+  const bool is_bundle = text.rfind("{\"v\":1,\"kind\":\"", 0) == 0;
+  if (!is_bundle) {
+    if (require_signed || !pub_path.empty()) {
+      msg = "--require-signed/--pub were given, but " + path +
+            " is a plain policy file with nothing to prove who approved it; sign it with "
+            "'agentweir policy sign " + path + " --key KEYFILE' and gate the bundle";
+      return 3;
+    }
+    try {
+      pol = Policy::parse(text, path);
+    } catch (const std::exception& e) {
+      msg = e.what();
+      return 2;
+    }
+    return 0;
+  }
+  PolicyBundle b;
+  std::string err;
+  if (!policy_bundle_parse(text, b, pol, err)) {
+    msg = "the policy bundle cannot be read as approved: " + err;
+    return 3;
+  }
+  if (b.sig.empty()) {
+    msg = "the policy bundle \"" + b.name +
+          "\" is unsigned: its digest matches the policy, but anyone could have written it";
+    return 3;
+  }
+  if (pub_path.empty()) {
+    msg = "the policy bundle \"" + b.name +
+          "\" is signed; pass --pub FILE (the signer's public key) so the signature is checked";
+    return 2;
+  }
+  std::string trusted, kerr;
+  if (!read_hex_file(pub_path, 32, trusted, kerr)) {
+    msg = kerr;
+    return 2;
+  }
+  if (hex_encode(trusted) != b.pub) {
+    msg = "the bundle was signed by a key other than --pub (field \"pub\" does not match)";
+    return 3;
+  }
+  std::string sig, pk;
+  hex_decode(b.sig, sig);
+  hex_decode(b.pub, pk);
+  const std::string m = policy_sig_message(b.name, b.created, b.sha);
+  if (sig.size() != 64 || pk.size() != 32 ||
+      !ed25519::verify_detached(reinterpret_cast<const unsigned char*>(sig.data()),
+                                reinterpret_cast<const unsigned char*>(m.data()), m.size(),
+                                reinterpret_cast<const unsigned char*>(pk.data()))) {
+    msg = "the signature does not verify: the bundle was edited after signing "
+          "(fields \"sig\", \"name\", \"created\" or \"sha256\")";
+    return 3;
+  }
+  provenance = "policy bundle: " + b.name + " (sha256 " + b.sha +
+               ", signed ed25519 by " + b.pub.substr(0, 16) + "...)";
   return 0;
 }
 

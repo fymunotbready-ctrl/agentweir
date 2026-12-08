@@ -165,11 +165,20 @@ records), usable as a CI step.
   failed its own verification** (no judgement is made at all). A CI step can
   therefore tell "the agent did something outside the policy" from "this log
   cannot be trusted".
-- AC: met in `tests/test_gate.py` (63 checks): exit 0 for a matching log, exit 1
+- `--policy` also takes a signed bundle: the gate verifies it with the same code
+  `policy verify` uses, prints the bundle name and digest it applied, and exits 3
+  (`UNPROVEN`) when the bundle is unsigned, was edited after signing, or was
+  signed by a key other than `--pub`. `--require-signed` extends that to a plain
+  policy file, so a CI job can demand provenance instead of trusting a path.
+- AC: met in `tests/test_gate.py` (90 checks): exit 0 for a matching log, exit 1
   for an unexpected host, a disallowed port and method, a denied tool, a large
   write, a best-effort record and a recorded block under a since-widened policy,
   exit 2 for a missing log, missing policy, bad policy and bad usage, exit 3 for
-  a tampered log (and the four codes are shown to be distinct); `--summary`
+  a tampered log (and the four codes are shown to be distinct); a signed bundle
+  passing and still failing a contradicting log, an unsigned bundle exiting 3,
+  an edited bundle naming `sha256`, the wrong public key, and
+  `--require-signed` refusing a plain file while a plain file without the flag
+  still works; `--summary`
   markdown with a findings table, appended rather than overwritten; the log is
   left byte-identical. One check runs the real proxy and one the real `emit`
   path, so the gate is not only tested on synthetic records. The action wrapper
@@ -180,7 +189,7 @@ records), usable as a CI step.
 
 "Much better" is only credible if it is countable. Targets for v0.4:
 
-- Test count above 300 (currently 478), with the same ASan/UBSan + TSan matrix.
+- Test count above 300 (currently 573), with the same ASan/UBSan + TSan matrix.
 - **Zero** outbound connections from the tool: a test that runs the whole suite
   under a network namespace with no route out, and a check in CI that the binary
   contains no HTTP client symbols.
