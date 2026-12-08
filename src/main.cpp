@@ -2819,7 +2819,18 @@ static int cmd_policy_verify(int argc, char** argv) {
       std::cout << "FAILED: the bundle is not signed but --pub was given\n";
       return 1;
     }
-  } else {
+    // The policy is intact, but nobody proved who wrote it. That is unproven,
+    // not verified: the same rule as the evidence verifier's exit 3, so a CI
+    // step cannot read an unsigned bundle as approved.
+    std::cout << "UNPROVEN: the bundle has no signature (the digest matches the policy, "
+                 "but anyone could have written it)\n";
+    std::cout << "  policy: " << b.name << " (sha256 " << b.sha << ")\n";
+    std::cout << "  created: " << b.created << "\n";
+    std::cout << "  sign it with 'agentweir policy sign FILE --key KEYFILE', and verify "
+                 "with --pub, before treating it as approved\n";
+    return 3;
+  }
+  {
     if (pub_path.empty()) {
       std::cout << "FAILED: the bundle is signed; pass --pub FILE (the signer's public key)\n";
       return 1;

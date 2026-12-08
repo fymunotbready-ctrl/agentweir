@@ -153,7 +153,11 @@ def main():
         r = run(["policy", "sign", p1, "--out", bu])
         ok("unsigned bundle written", r.returncode == 0 and "unsigned" in r.stdout, r.stdout)
         r = run(["policy", "verify", bu])
-        ok("unsigned bundle verifies its digest", r.returncode == 0 and "unsigned" in r.stdout, r.stdout)
+        ok("unsigned bundle exits 3, not 0", r.returncode == 3, r.stdout)
+        ok("unsigned bundle is reported as unproven",
+           "UNPROVEN" in r.stdout and "anyone could have written it" in r.stdout, r.stdout)
+        ok("unsigned exit 3 is distinct from a failed check",
+           run(["policy", "verify", bu, "--pub", pub1]).returncode == 1)
         r = run(["policy", "verify", bu, "--pub", pub1])
         ok("unsigned bundle rejects a --pub", r.returncode == 1 and "not signed" in r.stdout, r.stdout)
         ub = load(bu)

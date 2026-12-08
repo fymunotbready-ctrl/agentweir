@@ -119,11 +119,12 @@ a diff.
   creation time. Verification needs only the bundle and the signer's public key.
   The embedded policy is re-parsed with the same fail-closed rules as a file, so
   a signed bundle cannot carry a key the parser would reject.
-- AC: met in `tests/test_policy_bundle.py` (47 checks). A bundle edited after
+- AC: met in `tests/test_policy_bundle.py` (49 checks). A bundle edited after
   signing exits 1 with the offending field named (`sha256` for a changed policy,
   the signature for a changed timestamp or `sig`); reformatting, a missing
   `--pub`, a wrong key and a plain policy file offered as a bundle are refused;
-  an unsigned bundle verifies its digest and says it is forgeable; `diff` lists
+  an unsigned bundle exits 3 and prints `UNPROVEN` (its digest is self-consistent
+  but anyone could have written it), never 0; `diff` lists
   added, removed and changed rules (mode, allow, ports, private hosts, methods,
   tools, approval tools) and exits 1 on any change, 0 when only comments differ;
   a rollback is a signed bundle too, so it still verifies and only `diff` shows
@@ -143,7 +144,7 @@ records), usable as a CI step.
 
 "Much better" is only credible if it is countable. Targets for v0.4:
 
-- Test count above 300 (currently 345), with the same ASan/UBSan + TSan matrix.
+- Test count above 300 (currently 347), with the same ASan/UBSan + TSan matrix.
 - **Zero** outbound connections from the tool: a test that runs the whole suite
   under a network namespace with no route out, and a check in CI that the binary
   contains no HTTP client symbols.

@@ -142,7 +142,7 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `checkpoint LOGFILE [--key FILE]` | Signs the chain as it stands now, so later truncation is detectable |
 | `policy keygen [--out FILE]` | Creates an Ed25519 signing key (mode 0600) and prints the public key to distribute |
 | `policy sign FILE [--key KEYFILE] [--out BUNDLE]` | Writes a policy bundle: the exact policy bytes, their SHA-256, and a signature when a key is given |
-| `policy verify BUNDLE --pub KEYFILE` | Checks a bundle offline: digest, canonical form, embedded policy, signature |
+| `policy verify BUNDLE --pub KEYFILE` | Checks a bundle offline: digest, canonical form, embedded policy, signature; exits 3 if the bundle is unsigned |
 | `policy diff OLD NEW` | Semantic diff of two policies or bundles; exit 1 when any rule changed |
 | `redact [--check]` | Shows what the log's secret filter does to text on stdin |
 | `proxy --policy FILE` | Runs just the proxy, so you can point tools at it yourself |
@@ -167,8 +167,10 @@ agentweir build. The embedded policy is re-parsed with the same fail-closed
 rules as a file on disk, so a correctly signed bundle cannot carry a key the
 parser would reject. Any edit after signing fails, and the message names the
 field: a changed policy fails on `sha256`, a changed timestamp or signature on
-the signature. A bundle signed without `--key` is unsigned: it detects accidental
-edits only, and says so rather than implying more.
+the signature. A bundle signed without `--key` is unsigned: `policy verify`
+prints `UNPROVEN` and exits **3**, because a digest anyone can rewrite is not
+proof of approval. Exit codes are 0 verified (signed), 1 failed or edited, 2
+usage, and 3 unsigned: an unproven bundle is never a pass for a CI step.
 
 `policy diff` compares meaning, not formatting: added and removed `allow`,
 `allow_ports`, `allow_private`, `deny_method`, `deny_tool` and `approval_tool`
@@ -307,7 +309,7 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-345 checks, and which detector each kind of test ran under is listed below rather
+347 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
@@ -322,15 +324,16 @@ concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and
 consecutive runs on one chain) and 51 evidence-bundle checks (the shipped
 `verify.py` run on its own against an extracted bundle: tamper, truncation, no
 checkpoint, signed checkpoint with and without the key, rotated segments, and
-agreement with `agentweir verify` on the count and chain head) and 47
+agreement with `agentweir verify` on the count and chain head) and 49
 policy-bundle checks (key generation and the RFC 8032 Ed25519 vectors, signing,
-a bundle edited after signing failing and naming the field, unsigned bundles,
+a bundle edited after signing failing and naming the field, an unsigned bundle
+exiting 3 as unproven,
 an embedded policy the parser would reject, and semantic diff/rollback). The log
 chain is re-verified independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles (297 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles (299 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 
