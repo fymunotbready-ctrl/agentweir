@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/fymunotbready-ctrl/agentweir/docs/timeline.schema.json",
+  "title": "agentweir timeline",
+  "description": "The document printed by `agentweir timeline LOG --json`. It is built only from a log whose hash chain verified, so `log.chain` is always \"verified\"; an edited log is refused with exit 3 and no document at all. Every value comes from the records, in a fixed key order, with no clock reading and no absolute path of the log, so the same log yields byte-identical output on every run and platform. Edges carry their own strength: `connection` (basis `conn`) is read from the proxy's connection id on both records, while `step` (basis `order`) is inferred from a tool call preceding a record in the same session and is not proof of cause.",
+  "type": "object",
+  "required": ["v", "schema", "log", "sessions"],
+  "additionalProperties": false,
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "Document version. A breaking change to the shape increments it."
+    },
+    "schema": {
+      "const": "agentweir.timeline/1",
+      "description": "Names this schema; matches docs/timeline.schema.json."
+    },
+    "log": {
+      "type": "object",
+      "required": ["chain", "records", "sessions"],
+      "additionalProperties": false,
+      "properties": {
+        "chain": {
+          "const": "verified",
+          "description": "The chain was verified before anything was rendered."
+        },
+        "records": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Records read across every rotated segment."
+        },
+        "sessions": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of sessions in this document (after any --session filter)."
+        }
+      }
+    },
+    "sessions": {
+      "type": "array",
+      "description": "Sessions in order of their first record.",
+      "items": { "$ref": "#/$defs/session" }
+    }
+  },
+  "$defs": {
+    "session": {
+      "type": "object",
+      "required": ["session", "agents", "first_seq", "last_seq", "nodes", "edges"],
+      "additionalProperties": false,
+      "properties": {
+        "session": {
+          "type": "string",
+          "description": "The session field as recorded; \"\" when a record carried none."
+        },
+        "agents": {
+          "type": "array",
+          "description": "Distinct agent names in first-seen order.",
+          "items": { "type": "string" }
+        },
+        "first_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sequence number of the first node; 0 for an empty session."
+        },
+        "last_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Sequence number of the last node; 0 for an empty session."
+        },
+        "nodes": {
+          "type": "array",
+          "description": "Records in ascending sequence order.",
+          "items": { "$ref": "#/$defs/node" }
+        },
+        "edges": {
+          "type": "array",
+          "description": "Causal edges, sorted by (from sequence, to sequence, kind).",
+          "items": { "$ref": "#/$defs/edge" }
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "description": "One log record, with a one-line summary of what it says happened.",
+      "required": ["seq", "id", "ts", "type", "layer", "confidence", "decision", "summary"],
+      "additionalProperties": false,
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1 },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The record's id (evt_N), the target of an edge."
+        },
+        "ts": { "type": "string", "description": "The record's timestamp, unchanged." },
+        "type": { "type": "string", "minLength": 1 },
+        "layer": { "type": "string" },
+        "confidence": {
+          "type": "string",
+          "enum": ["enforced", "observed", "best_effort"],
+          "description": "How strong the record is: a choke point decided it, agentweir watched it, or the program reported it about itself."
+        },
+        "decision": { "type": "string" },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One line built from the record's own fields; never blank."
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["from", "to", "kind", "basis", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "from": { "type": "string", "minLength": 1, "description": "Id of the earlier record." },
+        "to": { "type": "string", "minLength": 1, "description": "Id of the later record." },
+        "kind": {
+          "type": "string",
+          "enum": ["step", "connection"],
+          "description": "connection: the close of a connection the proxy recorded; step: activity in the same session after a tool call."
+        },
+        "basis": {
+          "type": "string",
+          "enum": ["order", "conn"],
+          "description": "What the edge was derived from: the proxy's connection id, or record order within one session."
+        },
+        "confidence": {
+          "type": "string",
+          "enum": ["recorded", "inferred"],
+          "description": "recorded: both records carry the same conn id. inferred: adjacency only, not proof that the earlier record caused the later one."
+        }
+      }
+    }
+  }
+}

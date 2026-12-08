@@ -51,6 +51,6 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 ## Phase 9: Commercial gaps (from `docs/ZENITY_AND_GAPS.md`)
 - [x] 9.1 Offline-verifiable evidence bundle: `evidence LOG --bundle ZIP` with `verify.py`, README, and 51 checks
 - [ ] 9.2 Enforcement that does not depend on the agent cooperating (macOS seatbelt)
-- [ ] 9.3 Local step-level timeline with causal links (`timeline --json`)
+- [x] 9.3 Local step-level timeline with causal links (`timeline --json`, 68 checks, published schema in `docs/timeline.schema.json`)
 - [x] 9.4 Signed, diffable policy bundles (`policy keygen` / `sign` / `verify` / `diff`, Ed25519, 47 checks)
 - [x] 9.5 Evidence as a merge blocker (`gate LOG --policy P` as a CI step)

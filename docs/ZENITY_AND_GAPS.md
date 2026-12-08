@@ -103,12 +103,26 @@ equivalent (seatbelt profile) and document exactly what neither covers.
   still cannot reach a non-allowed host; the log records `enforced`; on a kernel
   that refuses, the command exits non-zero and never runs unconfined.
 
-### 4.3 Local step-level timeline with causal links
-Turn proc/file/net/MCP records into one ordered timeline per session, with the
-causal edges (this tool call opened that connection; that write followed this
-read). Offline, deterministic, no cloud.
-- AC: a fixture log produces byte-identical graph JSON across runs and platforms;
-  `agentweir timeline --json` validates against a published schema.
+### 4.3 Local step-level timeline with causal links — **built**
+`agentweir timeline LOG [--json] [--session ID]` orders proc/file/net/MCP
+records per session and adds the causal edges the log supports. Two kinds, kept
+apart on purpose: `connection` (a `net.connect` and the `net.close` with the same
+proxy connection id) is a recorded fact; `step` (a `tool.call` and the records
+that follow it in that session before the next tool call) is inferred from order
+and labelled `inferred`, because the log carries no parent pointer. It reads a
+log only when the chain verifies, and exits 3 instead of drawing a graph from an
+edited chain. Offline, no cloud, no clock or path in the output.
+- AC: met in `tests/test_timeline.py` (68 checks). `examples/timeline/audit.jsonl`
+  (two sessions, two connections, a denial, a best_effort record) produces
+  `examples/timeline/timeline.json` byte for byte; two runs, and a second
+  timezone and locale, agree byte for byte; the tested output has no clock
+  reading and no path of the log. `docs/timeline.schema.json` is the published
+  schema and the test validates every document against it with a small validator
+  that refuses a schema keyword it does not understand. Exit 3 on an edited log
+  prints nothing on stdout, and 2 covers a missing log or bad usage. The
+  cross-platform half of the AC rests on the output containing only record values
+  in a fixed order (no `time()`, no locale, no pointer addresses); it was built
+  and run on Linux x86_64 here, not on macOS.
 
 ### 4.4 Signed, diffable policy bundles — **built**
 `agentweir policy keygen`, `policy sign`, `policy verify`, `policy diff OLD NEW`
@@ -162,7 +176,7 @@ records), usable as a CI step.
 
 "Much better" is only credible if it is countable. Targets for v0.4:
 
-- Test count above 300 (currently 410), with the same ASan/UBSan + TSan matrix.
+- Test count above 300 (currently 478), with the same ASan/UBSan + TSan matrix.
 - **Zero** outbound connections from the tool: a test that runs the whole suite
   under a network namespace with no route out, and a check in CI that the binary
   contains no HTTP client symbols.

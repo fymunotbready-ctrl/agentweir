@@ -5,6 +5,8 @@ dist/
 *.jsonl
 # The gate fixtures are checked in on purpose: CI gates them, so they must exist.
 !examples/gate/*.jsonl
+# The timeline fixture is checked in so the golden document can be reproduced.
+!examples/timeline/*.jsonl
 # Advisory lock files created next to a log by `verify`/`gate`.
 *.jsonl.lock
 __pycache__/

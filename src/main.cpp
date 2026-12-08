@@ -442,6 +442,7 @@ static int usage() {
                "  agentweir policy verify BUNDLE --pub KEYFILE\n"
                "  agentweir policy diff OLD NEW        semantic changes (exit 1 if any)\n"
                "  agentweir gate LOG --policy FILE [--summary FILE]  CI check: log vs policy\n"
+               "  agentweir timeline LOG [--json] [--session ID]  ordered steps + causal edges\n"
                "  agentweir demo                      bundled harmless demo agent\n"
                "  agentweir audit LOGFILE             readable audit log + chain check\n"
                "  agentweir evidence LOGFILE --out report.html [--bundle FILE.zip]\n"
@@ -1305,6 +1306,289 @@ static int cmd_gate(int argc, char** argv) {
   std::cout << "The log chain verified; these are policy findings (exit 1)\n";
   gate_write_summary(summary_path, log_path, policy_path, lines.size(), findings, "");
   return 1;
+}
+
+// ---- timeline (gap 9.3) ---------------------------------------------------
+//
+// One ordered view per session, plus the causal edges the log actually
+// supports. There are two kinds, and they do not carry the same weight:
+//
+//   connection  net.connect -> net.close carrying the same `conn` in the same
+//               session. The proxy wrote that id on both records, so the edge
+//               is a recorded fact, not a guess.
+//   step        tool.call -> the net/file/resource records that follow it in
+//               the same session before the next tool.call. The log records an
+//               order but no parent pointer, so this edge is inferred from
+//               adjacency and says so: "this happened in the step that tool
+//               call opened", never "the tool call caused it". A connection
+//               the proxy saw before any tool call is therefore not attributed
+//               to one.
+//
+// The JSON holds only values taken from the records, in a fixed key order, with
+// no clock reading, no absolute path and no locale-dependent formatting, so the
+// same log produces the same bytes on every run and platform.
+struct TlNode {
+  uint64_t seq = 0;
+  std::string id, ts, type, layer, confidence, decision, summary;
+};
+
+struct TlEdge {
+  uint64_t from_seq = 0, to_seq = 0;
+  std::string from, to, kind, basis, confidence;
+};
+
+struct TlSession {
+  std::string name;
+  std::vector<std::string> agents;
+  std::vector<TlNode> nodes;
+  std::vector<TlEdge> edges;
+};
+
+// A string field inside the record's `data` object (tool name, path, uri).
+static std::string tl_data_str(const std::string& line, const std::string& key) {
+  const size_t d = line.find("\"data\":{");
+  if (d == std::string::npos) return "";
+  return field_str(line.substr(d), key);
+}
+
+// A one-line description of what the record says happened. Falls back to the
+// reason, then the type, so a node is never blank.
+static std::string tl_summary(const std::string& l) {
+  const std::string type = field_str(l, "type");
+  const std::string decision = field_str(l, "decision");
+  std::string s;
+  if (type == "net.connect") {
+    s = field_str(l, "method");
+    if (!s.empty()) s += " ";
+    s += field_str(l, "host") + ":" + std::to_string(field_num(l, "port"));
+    if (!decision.empty()) s += " (" + decision + ")";
+  } else if (type == "net.close") {
+    s = "connection closed (up " + std::to_string(field_num(l, "up")) + ", down " +
+        std::to_string(field_num(l, "down")) + " bytes)";
+  } else if (type == "tool.call" || type == "tool.result") {
+    const std::string tool = tl_data_str(l, "tool");
+    s = tool.empty() ? "tool call" : "tool \"" + tool + "\"";
+    if (!decision.empty()) s += " (" + decision + ")";
+  } else if (type == "file.write" || type == "file.delete" || type == "file.read") {
+    s = tl_data_str(l, "path");
+    if (s.empty()) s = "file";
+    if (l.find("\"large\":true") != std::string::npos) s += " (size recorded, not hashed)";
+  } else if (type == "resource.read") {
+    const std::string uri = tl_data_str(l, "uri");
+    s = uri.empty() ? "resource read" : "resource " + uri;
+  } else if (type == "proc.exec") {
+    s = "command started";
+  } else if (type == "proc.exit") {
+    s = "command exited (code " + std::to_string(field_num(l, "code")) + ")";
+  }
+  if (s.empty()) s = field_str(l, "reason");
+  if (s.empty()) s = type;
+  return s;
+}
+
+// True for the record types a tool call can plausibly have caused, i.e. the
+// ones a `step` edge points at. net.close is excluded: a close belongs to its
+// connection, which already has a recorded edge.
+static bool tl_step_target(const std::string& type) {
+  return type == "net.connect" || type == "file.write" || type == "file.delete" ||
+         type == "file.read" || type == "resource.read" || type == "tool.result";
+}
+
+static std::string tl_json(const std::vector<TlSession>& sessions, size_t records) {
+  std::string o = "{\"v\":1,\"schema\":\"agentweir.timeline/1\",\"log\":{\"chain\":\"verified\","
+                  "\"records\":" +
+                  std::to_string(records) + ",\"sessions\":" + std::to_string(sessions.size()) +
+                  "},\"sessions\":[";
+  for (size_t i = 0; i < sessions.size(); ++i) {
+    const TlSession& s = sessions[i];
+    if (i) o += ",";
+    o += "{\"session\":\"" + json_escape(s.name, 128) + "\",\"agents\":[";
+    for (size_t a = 0; a < s.agents.size(); ++a) {
+      if (a) o += ",";
+      o += "\"" + json_escape(s.agents[a], 64) + "\"";
+    }
+    o += "],\"first_seq\":" + std::to_string(s.nodes.empty() ? 0 : s.nodes.front().seq) +
+         ",\"last_seq\":" + std::to_string(s.nodes.empty() ? 0 : s.nodes.back().seq) +
+         ",\"nodes\":[";
+    for (size_t n = 0; n < s.nodes.size(); ++n) {
+      const TlNode& x = s.nodes[n];
+      if (n) o += ",";
+      o += "{\"seq\":" + std::to_string(x.seq) + ",\"id\":\"" + json_escape(x.id, 64) +
+           "\",\"ts\":\"" + json_escape(x.ts, 32) + "\",\"type\":\"" + json_escape(x.type, 32) +
+           "\",\"layer\":\"" + json_escape(x.layer, 16) + "\",\"confidence\":\"" +
+           json_escape(x.confidence, 16) + "\",\"decision\":\"" + json_escape(x.decision, 32) +
+           "\",\"summary\":\"" + json_escape(x.summary, 320) + "\"}";
+    }
+    o += "],\"edges\":[";
+    for (size_t e = 0; e < s.edges.size(); ++e) {
+      const TlEdge& x = s.edges[e];
+      if (e) o += ",";
+      o += "{\"from\":\"" + json_escape(x.from, 64) + "\",\"to\":\"" + json_escape(x.to, 64) +
+           "\",\"kind\":\"" + x.kind + "\",\"basis\":\"" + x.basis + "\",\"confidence\":\"" +
+           x.confidence + "\"}";
+    }
+    o += "]}";
+  }
+  o += "]}\n";
+  return o;
+}
+
+static int cmd_timeline(int argc, char** argv) {
+  std::string log_path, only_session;
+  bool as_json = false;
+  for (int i = 2; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--json") as_json = true;
+    else if (a == "--session" && i + 1 < argc) only_session = argv[++i];
+    else if (a.rfind("--", 0) != 0 && log_path.empty()) log_path = a;
+    else {
+      std::cerr << "error: unknown option " << a << "\n";
+      std::cerr << "usage: agentweir timeline LOG [--json] [--session ID]\n";
+      return 2;
+    }
+  }
+  if (log_path.empty()) {
+    std::cerr << "usage: agentweir timeline LOG [--json] [--session ID]\n";
+    return 2;
+  }
+
+  std::vector<std::string> lines;
+  {
+    std::ifstream probe(log_path);
+    if (!probe) {
+      std::cerr << "error: cannot read log: " << log_path << "\n";
+      return 2;
+    }
+    for (const std::string& seg : AuditLog::segments(log_path)) {
+      std::ifstream in(seg);
+      std::string line;
+      while (std::getline(in, line)) lines.push_back(line);
+    }
+  }
+
+  // Same rule as gate: an untrustworthy log is never rendered as a timeline.
+  std::string verr, last;
+  uint64_t count = 0, last_seq = 0;
+  if (!AuditLog::verify_locked(log_path, verr, count, last, last_seq)) {
+    std::cerr << "FAILED: the log did not pass verification: " << verr << "\n"
+              << "  A timeline built from an edited chain would be a claim, not a record,\n"
+              << "  so nothing is rendered (exit 3). Run 'agentweir verify " << log_path
+              << "'.\n";
+    return 3;
+  }
+
+  std::vector<TlSession> sessions;
+  std::map<std::string, uint64_t> open_conn;  // session + conn -> index of the connect node
+  std::map<std::string, std::pair<uint64_t, std::string>> last_tool;  // session -> seq, id
+  std::map<std::string, size_t> by_name;
+  for (const auto& l : lines) {
+    const std::string name = field_str(l, "session");
+    auto it = by_name.find(name);
+    if (it == by_name.end()) {
+      by_name[name] = sessions.size();
+      it = by_name.find(name);
+      sessions.push_back(TlSession());
+      sessions.back().name = name;
+    }
+    TlSession& s = sessions[it->second];
+
+    TlNode n;
+    n.seq = static_cast<uint64_t>(field_num(l, "seq"));
+    n.id = field_str(l, "id");
+    if (n.id.empty()) n.id = "evt_" + std::to_string(n.seq);
+    n.ts = field_str(l, "ts");
+    n.type = field_str(l, "type");
+    n.layer = field_str(l, "layer");
+    n.confidence = field_str(l, "confidence");
+    n.decision = field_str(l, "decision");
+    n.summary = tl_summary(l);
+
+    const std::string agent = field_str(l, "agent");
+    if (!agent.empty() &&
+        std::find(s.agents.begin(), s.agents.end(), agent) == s.agents.end())
+      s.agents.push_back(agent);
+
+    // A step edge from the most recent tool call in this session, if any.
+    if (n.type == "tool.call") last_tool[name] = std::make_pair(n.seq, n.id);
+    const uint64_t tool_seq = last_tool.count(name) ? last_tool[name].first : 0;
+    const std::string tool_id = last_tool.count(name) ? last_tool[name].second : std::string();
+    if (tool_seq != 0 && tl_step_target(n.type)) {
+      TlEdge e;
+      e.from_seq = tool_seq;
+      e.to_seq = n.seq;
+      e.from = tool_id;
+      e.to = n.id;
+      e.kind = "step";
+      e.basis = "order";
+      e.confidence = "inferred";
+      s.edges.push_back(e);
+    }
+
+    // A recorded edge from the connect to the close of the same connection id.
+    const std::string conn = std::to_string(field_num(l, "conn"));
+    if (n.type == "net.connect") {
+      if (field_num(l, "conn") > 0) open_conn[name + "\x1f" + conn] = s.nodes.size();
+    } else if (n.type == "net.close" && field_num(l, "conn") > 0) {
+      const auto c = open_conn.find(name + "\x1f" + conn);
+      if (c != open_conn.end()) {
+        const TlNode& from = s.nodes[c->second];
+        TlEdge e;
+        e.from_seq = from.seq;
+        e.to_seq = n.seq;
+        e.from = from.id;
+        e.to = n.id;
+        e.kind = "connection";
+        e.basis = "conn";
+        e.confidence = "recorded";
+        s.edges.push_back(e);
+      }
+    }
+    s.nodes.push_back(n);
+  }
+
+  for (TlSession& s : sessions) {
+    std::stable_sort(s.nodes.begin(), s.nodes.end(),
+                     [](const TlNode& a, const TlNode& b) { return a.seq < b.seq; });
+    std::stable_sort(s.edges.begin(), s.edges.end(), [](const TlEdge& a, const TlEdge& b) {
+      if (a.from_seq != b.from_seq) return a.from_seq < b.from_seq;
+      if (a.to_seq != b.to_seq) return a.to_seq < b.to_seq;
+      return a.kind < b.kind;
+    });
+  }
+
+  if (!only_session.empty()) {
+    std::vector<TlSession> keep;
+    for (const TlSession& s : sessions)
+      if (s.name == only_session) keep.push_back(s);
+    if (keep.empty()) {
+      std::cerr << "error: no session \"" << only_session << "\" in " << log_path << "\n";
+      return 2;
+    }
+    sessions.swap(keep);
+  }
+
+  if (as_json) {
+    std::cout << tl_json(sessions, lines.size());
+    return 0;
+  }
+
+  std::cout << "timeline for " << log_path << ": " << lines.size() << " record(s), "
+            << sessions.size() << " session(s), chain verified\n";
+  for (const TlSession& s : sessions) {
+    std::cout << "\nsession " << (s.name.empty() ? "(no session)" : "\"" + s.name + "\"")
+              << " (agent " << (s.agents.empty() ? std::string("(none)") : join(s.agents, ", "))
+              << "), " << s.nodes.size() << " record(s)\n";
+    for (const TlNode& n : s.nodes)
+      std::printf("  %5llu  %s  %-14s  %s\n", static_cast<unsigned long long>(n.seq),
+                  n.ts.c_str(), n.type.c_str(), n.summary.c_str());
+    if (!s.edges.empty()) std::cout << "  edges:\n";
+    for (const TlEdge& e : s.edges)
+      std::cout << "    " << e.from << " -> " << e.to << "  " << e.kind << " (" << e.confidence
+                << ": " << e.basis << ")\n";
+  }
+  std::cout << "\nEdges are what the log supports: `connection` is read from the proxy's conn id;\n"
+               "`step` is inferred from order in one session and is not proof of cause.\n";
+  return 0;
 }
 
 // ---- command and file capture (run --watch) ------------------------------
@@ -3444,6 +3728,7 @@ int main(int argc, char** argv) {
     if (cmd == "push") return cmd_push(argc, argv);
     if (cmd == "pull") return cmd_pull(argc, argv);
     if (cmd == "gate") return cmd_gate(argc, argv);
+    if (cmd == "timeline") return cmd_timeline(argc, argv);
     if (cmd == "evidence") return cmd_evidence(argc, argv);
     if (cmd == "policy") return cmd_policy(argc, argv);
     if (cmd == "wrap") return cmd_wrap(argc, argv);

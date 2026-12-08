@@ -135,6 +135,7 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |
 | `evidence LOGFILE [--out HTML] [--bundle ZIP]` | Report of the log, and/or a zip with the log, checkpoint and a standalone `verify.py` |
 | `gate LOGFILE --policy FILE [--summary FILE]` | CI check: exit 0 only if the log verifies and matches the policy; the findings are printed, and appended as markdown with `--summary` |
+| `timeline LOGFILE [--json] [--session ID]` | One ordered view of the log per session, with the causal edges the records support; `--json` follows [`docs/timeline.schema.json`](docs/timeline.schema.json) |
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block, plus a summary of proc/file/tool events |
 | `suggest LOGFILE` | Drafts a policy from what was observed |
 | `hall LOGFILE` | Supervisory scan: flags blocked connections, denied tools, deletions, best-effort records |
@@ -216,6 +217,36 @@ not what would happen. It cannot see records that were cut off before anyone
 checked (a signed `checkpoint` is what makes truncation visible), and it cannot
 check the contents of a file recorded by size alone. `examples/gate/` has two
 fixture logs and a policy: one passes, one names an unexpected host.
+
+### Read the step timeline
+
+`agentweir timeline` turns a verified log into one ordered view per session, with
+the causal edges the records support. `--json` is the machine-readable form, and
+[`docs/timeline.schema.json`](docs/timeline.schema.json) is its published schema.
+```
+./agentweir timeline audit.jsonl            # readable steps and edges
+./agentweir timeline audit.jsonl --json     # the same, as a schema-valid document
+./agentweir timeline audit.jsonl --json --session sess_1234
+```
+There are two edge kinds, and the document states which is which rather than
+flattening them into one:
+
+- `connection` (basis `conn`, confidence `recorded`): a `net.connect` and the
+  `net.close` carrying the same connection id, written by the proxy itself.
+- `step` (basis `order`, confidence `inferred`): the records that follow a
+  `tool.call` in the same session before the next one. The log has an order but
+  no parent pointer, so this edge says "this happened in the step that tool call
+  opened", never "the tool call caused it". Activity before the first tool call
+  is not attributed to anything, and nothing crosses a session boundary.
+
+Exit codes: **0** a timeline, **2** usage or unreadable log, **3** the log
+failed its own verification. An edited chain is not rendered as a timeline at
+all, because a graph drawn from a rewritten log would be a claim, not a record.
+The document holds only values taken from the records, in a fixed key order, with
+no clock reading, no absolute path of the log and no locale-dependent
+formatting, so the same log yields byte-identical output:
+`examples/timeline/timeline.json` is the golden document for the checked-in
+fixture and the tests compare it byte for byte.
 
 ## What it does
 - Default-deny allowlist by hostname (exact or `*.suffix`) and port.
@@ -346,7 +377,7 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-410 checks, and which detector each kind of test ran under is listed below rather
+478 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
@@ -368,12 +399,17 @@ exiting 3 as unproven,
 an embedded policy the parser would reject, and semantic diff/rollback), and 63
 gate checks (exit codes for a matching log, an unexpected host, a denied tool, a
 large write, a best-effort record, a tampered log and a missing log; the markdown
-job summary; and one real proxy session). The log chain is re-verified
+job summary; and one real proxy session), and 68 timeline checks (the document
+validated against the published schema, the golden document matched byte for
+byte, two runs and a second locale and timezone agreeing byte for byte, both
+edge kinds and their sort order, no edge across sessions, no step edge before a
+tool call, `--session`, and exit 3 on an edited log with nothing on stdout). The
+log chain is re-verified
 independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, gate (410 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, gate, timeline (478 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 

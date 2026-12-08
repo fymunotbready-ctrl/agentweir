@@ -40,6 +40,7 @@ test: asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_evidence.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_policy_bundle.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_gate.py ./agentweir-asan
+	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_timeline.py ./agentweir-asan
 
 # Malformed-input and tamper tests: policy parser, redaction, audit chain, proxy.
 fuzz: asan
