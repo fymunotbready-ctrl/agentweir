@@ -2,7 +2,9 @@
 // errors (fail closed) so a typo can never silently weaken the policy.
 #pragma once
 #include <fstream>
+#include <iterator>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -26,15 +28,17 @@ struct Policy {
     return !normalize_host(body).empty();
   }
 
-  static Policy load(const std::string& path) {
-    std::ifstream in(path);
-    if (!in) throw std::runtime_error("cannot open policy file: " + path);
+  // Parses policy text. `label` only names the source in error messages, which
+  // lets a policy embedded in a signed bundle be validated exactly like a file
+  // on disk (same fail-closed rules, no bypass for bundled input).
+  static Policy parse(const std::string& text, const std::string& label) {
+    std::istringstream in(text);
     Policy pol;
     bool ports_seen = false;
     std::string line;
     int n = 0;
     auto fail = [&](const std::string& why) {
-      return std::runtime_error(path + ":" + std::to_string(n) + ": " + why);
+      return std::runtime_error(label + ":" + std::to_string(n) + ": " + why);
     };
     while (std::getline(in, line)) {
       ++n;
@@ -99,6 +103,13 @@ struct Policy {
       }
     }
     return pol;
+  }
+
+  static Policy load(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) throw std::runtime_error("cannot open policy file: " + path);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    return parse(text, path);
   }
 
   bool host_allowed(const std::string& host) const {

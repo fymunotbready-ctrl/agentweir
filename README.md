@@ -140,10 +140,43 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `check --policy FILE HOST:PORT` | Explains whether a destination would be allowed (no network used) |
 | `verify LOGFILE [--key FILE]` | Checks the hash chain across rotated files, and the checkpoint if there is one |
 | `checkpoint LOGFILE [--key FILE]` | Signs the chain as it stands now, so later truncation is detectable |
+| `policy keygen [--out FILE]` | Creates an Ed25519 signing key (mode 0600) and prints the public key to distribute |
+| `policy sign FILE [--key KEYFILE] [--out BUNDLE]` | Writes a policy bundle: the exact policy bytes, their SHA-256, and a signature when a key is given |
+| `policy verify BUNDLE --pub KEYFILE` | Checks a bundle offline: digest, canonical form, embedded policy, signature |
+| `policy diff OLD NEW` | Semantic diff of two policies or bundles; exit 1 when any rule changed |
 | `redact [--check]` | Shows what the log's secret filter does to text on stdin |
 | `proxy --policy FILE` | Runs just the proxy, so you can point tools at it yourself |
 
 Policy files are a few `key = value` lines (see `policy.example.conf`). Everything not listed is denied. Blocked connections print a visible `agentweir: BLOCKED host:port - reason` line, because many tools only show a confusing error.
+
+### Signed, diffable policy bundles
+
+One approved policy can reach many machines without a server:
+
+```
+agentweir policy keygen --out team.key                  # 0600; prints the public key
+agentweir policy sign policy.conf --key team.key --out policy.bundle
+agentweir policy verify policy.bundle --pub team.pub    # exit 0 only if it is intact
+agentweir policy diff old.bundle new.bundle             # exit 1 if any rule changed
+```
+
+A bundle is one JSON line holding the policy bytes, their SHA-256, and an Ed25519
+signature over the digest, the bundle name and the creation time. Verification
+needs the bundle and the **public** key: no server, no shared secret, no
+agentweir build. The embedded policy is re-parsed with the same fail-closed
+rules as a file on disk, so a correctly signed bundle cannot carry a key the
+parser would reject. Any edit after signing fails, and the message names the
+field: a changed policy fails on `sha256`, a changed timestamp or signature on
+the signature. A bundle signed without `--key` is unsigned: it detects accidental
+edits only, and says so rather than implying more.
+
+`policy diff` compares meaning, not formatting: added and removed `allow`,
+`allow_ports`, `allow_private`, `deny_method`, `deny_tool` and `approval_tool`
+rules, plus `mode`, printed as `+`/`-` lines. A rollback is not blocked, because an
+older bundle is still a signed bundle; review the diff before approving one.
+
+This is control-plane evidence: it records who approved which rules, not that a
+machine obeyed them. The log and the evidence bundle are what cover that.
 
 ## What it does
 - Default-deny allowlist by hostname (exact or `*.suffix`) and port.
@@ -274,7 +307,7 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-298 checks, and which detector each kind of test ran under is listed below rather
+345 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
@@ -289,12 +322,15 @@ concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and
 consecutive runs on one chain) and 51 evidence-bundle checks (the shipped
 `verify.py` run on its own against an extracted bundle: tamper, truncation, no
 checkpoint, signed checkpoint with and without the key, rotated segments, and
-agreement with `agentweir verify` on the count and chain head). The log chain is
-re-verified independently in Python, not only by our own verifier.
+agreement with `agentweir verify` on the count and chain head) and 47
+policy-bundle checks (key generation and the RFC 8032 Ed25519 vectors, signing,
+a bundle edited after signing failing and naming the field, unsigned bundles,
+an embedded policy the parser would reject, and semantic diff/rollback). The log
+chain is re-verified independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles (250 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles (297 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 

@@ -45,6 +45,7 @@
 #include "policy.hpp"
 #include "sha256.hpp"
 #include "verify_bundle_py.hpp"
+#include "ed25519.hpp"
 #include "util.hpp"
 
 using namespace aw;
@@ -435,6 +436,10 @@ static int usage() {
                "  agentweir init [FILE] [--template NAME]  starter policy (default policy.conf)\n"
                "  agentweir policy check FILE          validate a policy\n"
                "  agentweir policy explain FILE        plain-English summary\n"
+               "  agentweir policy keygen [--out FILE] create an ed25519 signing key\n"
+               "  agentweir policy sign FILE [--key KEYFILE] [--out BUNDLE]\n"
+               "  agentweir policy verify BUNDLE --pub KEYFILE\n"
+               "  agentweir policy diff OLD NEW        semantic changes (exit 1 if any)\n"
                "  agentweir demo                      bundled harmless demo agent\n"
                "  agentweir audit LOGFILE             readable audit log + chain check\n"
                "  agentweir evidence LOGFILE --out report.html [--bundle FILE.zip]\n"
@@ -480,6 +485,52 @@ static int cmd_selftest() {
     const bool ok = Sha256::of(t.in) == t.out;
     std::cout << (ok ? "PASS" : "FAIL") << " sha256 vector (" << t.in.size() << " bytes)\n";
     if (!ok) ++bad;
+  }
+  // Ed25519 (RFC 8032 section 7.1), the signature used by policy bundles. A
+  // wrong signature, or an edited one, must never verify.
+  struct EV { const char* sk; const char* pk; const char* msg; const char* sig; };
+  const std::vector<EV> evs = {
+      {"9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+       "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a", "",
+       "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155"
+       "5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"},
+      {"4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+       "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", "72",
+       "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
+       "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"},
+      {"c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+       "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025", "af82",
+       "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac"
+       "18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a"},
+  };
+  auto unhex = [](const std::string& h) {
+    std::string out;
+    auto v = [](char c) { return c <= '9' ? c - '0' : (c | 32) - 'a' + 10; };
+    for (size_t i = 0; i + 1 < h.size(); i += 2)
+      out.push_back(static_cast<char>((v(h[i]) << 4) | v(h[i + 1])));
+    return out;
+  };
+  for (size_t i = 0; i < evs.size(); ++i) {
+    const std::string seed = unhex(evs[i].sk), pk = unhex(evs[i].pk);
+    const std::string msg = unhex(evs[i].msg), want = unhex(evs[i].sig);
+    unsigned char sk[64], sig[64];
+    aw::ed25519::keypair_from_seed(sk, reinterpret_cast<const unsigned char*>(seed.data()));
+    const bool pk_ok = std::string(reinterpret_cast<const char*>(sk) + 32, 32) == pk;
+    aw::ed25519::sign_detached(sig, reinterpret_cast<const unsigned char*>(msg.data()), msg.size(), sk);
+    const bool sig_ok = std::string(reinterpret_cast<const char*>(sig), 64) == want;
+    const bool verify_ok = aw::ed25519::verify_detached(
+        reinterpret_cast<const unsigned char*>(want.data()),
+        reinterpret_cast<const unsigned char*>(msg.data()), msg.size(),
+        reinterpret_cast<const unsigned char*>(pk.data()));
+    std::string tampered = want;
+    tampered[0] = static_cast<char>(tampered[0] ^ 1);
+    const bool tamper_ok = !aw::ed25519::verify_detached(
+        reinterpret_cast<const unsigned char*>(tampered.data()),
+        reinterpret_cast<const unsigned char*>(msg.data()), msg.size(),
+        reinterpret_cast<const unsigned char*>(pk.data()));
+    const bool good = pk_ok && sig_ok && verify_ok && tamper_ok;
+    std::cout << (good ? "PASS" : "FAIL") << " ed25519 rfc8032 vector " << (i + 1) << "\n";
+    if (!good) ++bad;
   }
   return bad ? 1 : 0;
 }
@@ -1000,11 +1051,20 @@ static int cmd_policy_explain(const std::string& path) {
   }
 }
 
+static int cmd_policy_keygen(int argc, char** argv);
+static int cmd_policy_sign(int argc, char** argv);
+static int cmd_policy_verify(int argc, char** argv);
+static int cmd_policy_diff(int argc, char** argv);
+
 static int cmd_policy(int argc, char** argv) {
   if (argc < 3) return usage();
   std::string sub = argv[2];
   if (sub == "check") return argc == 4 ? cmd_policy_check(argv[3]) : usage();
   if (sub == "explain") return argc == 4 ? cmd_policy_explain(argv[3]) : usage();
+  if (sub == "keygen") return cmd_policy_keygen(argc, argv);
+  if (sub == "sign") return cmd_policy_sign(argc, argv);
+  if (sub == "verify") return cmd_policy_verify(argc, argv);
+  if (sub == "diff") return cmd_policy_diff(argc, argv);
   std::cerr << "error: unknown policy subcommand: " << sub << "\n";
   return 2;
 }
@@ -2421,6 +2481,488 @@ static bool write_evidence_bundle(const std::string& log, const std::string& rep
   return write_zip_file(bundle, entries, err);
 }
 
+// ---- signed, diffable policy bundles --------------------------------------
+//
+// A bundle is one JSON line: the exact policy bytes in hex, their SHA-256, and
+// an Ed25519 signature over the digest, the bundle name and the creation time.
+// Anyone with the bundle and the signer's public key can check it with no
+// server, no shared secret and no agentweir installation. The embedded policy is
+// re-parsed with the same fail-closed rules as a file on disk, so a signed
+// bundle cannot smuggle in a key the parser would reject.
+//
+// A bundle is a statement about rules, not about a machine: it says who approved
+// which policy, not that every host obeyed it. Evidence of that is the log.
+
+static const char* const kPolicyBundleKind = "agentweir-policy-bundle";
+
+static bool hex_decode(const std::string& hex, std::string& out) {
+  if (hex.size() % 2 != 0) return false;
+  auto val = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+  };
+  out.clear();
+  out.reserve(hex.size() / 2);
+  for (size_t i = 0; i < hex.size(); i += 2) {
+    const int hi = val(hex[i]), lo = val(hex[i + 1]);
+    if (hi < 0 || lo < 0) return false;
+    out.push_back(static_cast<char>((hi << 4) | lo));
+  }
+  return true;
+}
+
+static std::string hex_encode(const std::string& in) {
+  static const char* digits = "0123456789abcdef";
+  std::string out;
+  out.reserve(in.size() * 2);
+  for (unsigned char c : in) {
+    out.push_back(digits[c >> 4]);
+    out.push_back(digits[c & 0x0f]);
+  }
+  return out;
+}
+
+// Whitespace-stripped hex file of an exact byte length. Used for the 32-byte
+// signing seed and the 32-byte public key; anything else is refused rather than
+// truncated, so a file with two keys pasted in is an error.
+static bool read_hex_file(const std::string& path, size_t bytes, std::string& out, std::string& err) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) {
+    err = "cannot open " + path;
+    return false;
+  }
+  const std::string raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  std::string hex;
+  for (char c : raw) {
+    if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
+    hex.push_back(c);
+  }
+  if (hex.size() != bytes * 2) {
+    err = path + " must contain exactly " + std::to_string(bytes * 2) + " hex characters (" +
+          std::to_string(bytes) + " bytes)";
+    return false;
+  }
+  if (!hex_decode(hex, out)) {
+    err = path + " is not valid hex";
+    return false;
+  }
+  return true;
+}
+
+static std::string policy_sig_message(const std::string& name, const std::string& created,
+                                      const std::string& sha) {
+  return std::string("agentweir-policy-v1\n") + name + "\n" + created + "\n" + sha;
+}
+
+struct PolicyBundle {
+  std::string name, created, sha, policy_hex, pub, sig;
+  std::string policy_text;
+};
+
+// The name is signed and re-serialised, so keep it to characters that survive a
+// JSON round trip unchanged. A policy file called "weird\"name.conf" is not worth
+// an escaping bug in the thing that approves policies.
+static bool policy_name_ok(const std::string& name) {
+  if (name.empty() || name.size() > 128) return false;
+  for (char c : name) {
+    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                    (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+    if (!ok) return false;
+  }
+  return true;
+}
+
+static std::string policy_bundle_json(const PolicyBundle& b) {
+  std::string out = std::string("{\"v\":1,\"kind\":\"") + kPolicyBundleKind + "\",\"name\":\"" +
+                    b.name + "\",\"created\":\"" + b.created + "\",\"sha256\":\"" + b.sha +
+                    "\",\"policy_hex\":\"" + b.policy_hex + "\"";
+  if (!b.sig.empty())
+    out += ",\"alg\":\"ed25519\",\"pub\":\"" + b.pub + "\",\"sig\":\"" + b.sig + "\"";
+  out += "}";
+  return out;
+}
+
+// Says which field no longer matches the canonical form, so a failed check names
+// something the reviewer can look at instead of "invalid".
+static std::string policy_bundle_shape_diff(const PolicyBundle& b, const std::string& text) {
+  const std::string canon = policy_bundle_json(b);
+  for (const char* key : {"name", "created", "sha256", "policy_hex", "alg", "pub", "sig"}) {
+    if (field_str(canon, key) != field_str(text, key))
+      return std::string("field \"") + key + "\" was edited outside 'agentweir policy sign'";
+  }
+  return "the bundle is not the canonical line 'agentweir policy sign' writes "
+         "(extra whitespace, duplicate fields or an unknown field)";
+}
+
+// Checks everything that does not need the public key: format, the digest
+// binding the policy bytes, canonical form, and that the embedded policy still
+// parses. Signature checking belongs to `policy verify`, which has the key.
+static bool policy_bundle_parse(const std::string& text, PolicyBundle& b, Policy& pol,
+                                std::string& err) {
+  if (text.size() < 40 || text.rfind(std::string("{\"v\":1,\"kind\":\"") + kPolicyBundleKind + "\"", 0) != 0 ||
+      text.back() != '}') {
+    err = "not an agentweir policy bundle";
+    return false;
+  }
+  b.name = field_str(text, "name");
+  b.created = field_str(text, "created");
+  b.sha = to_lower(field_str(text, "sha256"));
+  b.policy_hex = field_str(text, "policy_hex");
+  b.pub = to_lower(field_str(text, "pub"));
+  b.sig = to_lower(field_str(text, "sig"));
+  const std::string alg = field_str(text, "alg");
+  if (!policy_name_ok(b.name)) {
+    err = "field \"name\" is missing or has characters outside [A-Za-z0-9._-]";
+    return false;
+  }
+  if (b.created.empty()) {
+    err = "field \"created\" is missing";
+    return false;
+  }
+  std::string digest;
+  if (b.sha.size() != 64 || !hex_decode(b.sha, digest) || digest.size() != 32) {
+    err = "field \"sha256\" is not a SHA-256 hex digest";
+    return false;
+  }
+  if (b.policy_hex.empty()) {
+    err = "field \"policy_hex\" is missing";
+    return false;
+  }
+  if (!hex_decode(b.policy_hex, b.policy_text) || b.policy_text.empty()) {
+    err = "field \"policy_hex\" is not valid hex";
+    return false;
+  }
+  if (Sha256::of(b.policy_text) != b.sha) {
+    err = "edited after signing: the embedded policy does not match the \"sha256\" field";
+    return false;
+  }
+  if (b.sig.empty() != b.pub.empty() || (!b.sig.empty() && alg != "ed25519")) {
+    err = "fields \"alg\", \"pub\" and \"sig\" must be present together, with alg \"ed25519\"";
+    return false;
+  }
+  if (!b.sig.empty()) {
+    std::string pk, sig;
+    if (b.pub.size() != 64 || b.sig.size() != 128 || !hex_decode(b.pub, pk) || !hex_decode(b.sig, sig) ||
+        pk.size() != 32 || sig.size() != 64) {
+      err = "field \"pub\" or \"sig\" has the wrong length or is not hex";
+      return false;
+    }
+  }
+  try {
+    pol = Policy::parse(b.policy_text, b.name);
+  } catch (const std::exception& e) {
+    err = std::string("the embedded policy is invalid: ") + e.what();
+    return false;
+  }
+  if (policy_bundle_json(b) != text) {
+    err = policy_bundle_shape_diff(b, text);
+    return false;
+  }
+  return true;
+}
+
+static std::string rstrip(const std::string& s) {
+  size_t e = s.size();
+  while (e > 0 && (s[e - 1] == '\n' || s[e - 1] == '\r' || s[e - 1] == ' ' || s[e - 1] == '\t')) --e;
+  return s.substr(0, e);
+}
+
+static int cmd_policy_keygen(int argc, char** argv) {
+  std::string out_path = "agentweir-policy.key";
+  for (int i = 3; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+    else {
+      std::cerr << "usage: agentweir policy keygen [--out FILE]\n";
+      return 2;
+    }
+  }
+  unsigned char seed[32];
+  {
+    std::ifstream rnd("/dev/urandom", std::ios::binary);
+    if (!rnd || !rnd.read(reinterpret_cast<char*>(seed), sizeof seed)) {
+      std::cerr << "error: cannot read /dev/urandom for a new key\n";
+      return 2;
+    }
+  }
+  unsigned char sk[64];
+  ed25519::keypair_from_seed(sk, seed);
+  const std::string seed_hex = hex_encode(std::string(reinterpret_cast<const char*>(seed), 32)) + "\n";
+  const int fd = ::open(out_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  if (fd < 0) {
+    std::cerr << "error: cannot write " << out_path << ": " << std::strerror(errno) << "\n";
+    return 2;
+  }
+  size_t off = 0;
+  while (off < seed_hex.size()) {
+    const ssize_t w = ::write(fd, seed_hex.data() + off, seed_hex.size() - off);
+    if (w <= 0) {
+      ::close(fd);
+      std::cerr << "error: cannot write " << out_path << "\n";
+      return 2;
+    }
+    off += static_cast<size_t>(w);
+  }
+  ::close(fd);
+  std::cout << "wrote " << out_path << " (0600: this is the signing key, keep it secret)\n";
+  std::cout << "public key: " << hex_encode(std::string(reinterpret_cast<const char*>(sk) + 32, 32)) << "\n";
+  std::cout << "give the public key to everyone who verifies; they never need the signing key\n";
+  return 0;
+}
+
+static int cmd_policy_sign(int argc, char** argv) {
+  std::string path, key_path, out_path;
+  for (int i = 3; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--key" && i + 1 < argc) key_path = argv[++i];
+    else if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+    else if (path.empty() && a.rfind("--", 0) != 0) path = a;
+    else {
+      std::cerr << "usage: agentweir policy sign FILE [--key KEYFILE] [--out BUNDLE]\n";
+      return 2;
+    }
+  }
+  if (path.empty()) {
+    std::cerr << "usage: agentweir policy sign FILE [--key KEYFILE] [--out BUNDLE]\n";
+    return 2;
+  }
+  if (out_path.empty()) out_path = path + ".bundle";
+  const std::string text = read_file_bytes(path);
+  if (text.empty()) {
+    std::cerr << "error: cannot read policy file: " << path << "\n";
+    return 2;
+  }
+  try {
+    Policy::parse(text, path);
+  } catch (const std::exception& e) {
+    std::cerr << "error: refusing to sign an invalid policy: " << e.what() << "\n";
+    return 2;
+  }
+  PolicyBundle b;
+  b.name = path_base_name(path);
+  if (!policy_name_ok(b.name)) {
+    std::cerr << "error: the policy file name may contain only letters, digits, dot, underscore "
+                 "and hyphen (rename it before signing)\n";
+    return 2;
+  }
+  b.created = iso_now();
+  b.sha = Sha256::of(text);
+  b.policy_hex = hex_encode(text);
+  if (!key_path.empty()) {
+    std::string seed, kerr;
+    if (!read_hex_file(key_path, 32, seed, kerr)) {
+      std::cerr << "error: " << kerr << "\n";
+      return 2;
+    }
+    unsigned char sk[64], sig[64];
+    ed25519::keypair_from_seed(sk, reinterpret_cast<const unsigned char*>(seed.data()));
+    const std::string msg = policy_sig_message(b.name, b.created, b.sha);
+    if (ed25519::sign_detached(sig, reinterpret_cast<const unsigned char*>(msg.data()), msg.size(), sk) != 0) {
+      std::cerr << "error: signing failed\n";
+      return 2;
+    }
+    b.pub = hex_encode(std::string(reinterpret_cast<const char*>(sk) + 32, 32));
+    b.sig = hex_encode(std::string(reinterpret_cast<const char*>(sig), 64));
+  }
+  std::ofstream f(out_path, std::ios::binary | std::ios::trunc);
+  if (!f) {
+    std::cerr << "error: cannot write " << out_path << "\n";
+    return 2;
+  }
+  f << policy_bundle_json(b) << "\n";
+  f.close();
+  std::cout << "wrote " << out_path << "\n";
+  std::cout << "  policy: " << b.name << " (sha256 " << b.sha << ")\n";
+  if (b.sig.empty()) {
+    std::cout << "  unsigned: the digest catches accidental edits, not a forged bundle. "
+                 "Pass --key FILE to sign.\n";
+  } else {
+    std::cout << "  signed: ed25519\n";
+    std::cout << "  public key: " << b.pub << "\n";
+    std::cout << "  verify with: agentweir policy verify " << out_path << " --pub FILE\n";
+  }
+  return 0;
+}
+
+static int cmd_policy_verify(int argc, char** argv) {
+  std::string path, pub_path;
+  for (int i = 3; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--pub" && i + 1 < argc) pub_path = argv[++i];
+    else if (path.empty() && a.rfind("--", 0) != 0) path = a;
+    else {
+      std::cerr << "usage: agentweir policy verify BUNDLE --pub KEYFILE\n";
+      return 2;
+    }
+  }
+  if (path.empty()) {
+    std::cerr << "usage: agentweir policy verify BUNDLE --pub KEYFILE\n";
+    return 2;
+  }
+  const std::string raw = read_file_bytes(path);
+  if (raw.empty()) {
+    std::cout << "FAILED: cannot read bundle: " << path << "\n";
+    return 1;
+  }
+  const std::string text = rstrip(raw);
+  PolicyBundle b;
+  Policy pol;
+  std::string err;
+  if (!policy_bundle_parse(text, b, pol, err)) {
+    std::cout << "FAILED: " << err << "\n";
+    return 1;
+  }
+  if (b.sig.empty()) {
+    if (!pub_path.empty()) {
+      std::cout << "FAILED: the bundle is not signed but --pub was given\n";
+      return 1;
+    }
+  } else {
+    if (pub_path.empty()) {
+      std::cout << "FAILED: the bundle is signed; pass --pub FILE (the signer's public key)\n";
+      return 1;
+    }
+    std::string trusted, kerr;
+    if (!read_hex_file(pub_path, 32, trusted, kerr)) {
+      std::cout << "FAILED: " << kerr << "\n";
+      return 1;
+    }
+    if (hex_encode(trusted) != b.pub) {
+      std::cout << "FAILED: signed by a different key than --pub (field \"pub\" does not match)\n";
+      return 1;
+    }
+    std::string sig, pk;
+    hex_decode(b.sig, sig);
+    hex_decode(b.pub, pk);
+    const std::string msg = policy_sig_message(b.name, b.created, b.sha);
+    if (sig.size() != 64 || pk.size() != 32 ||
+        !ed25519::verify_detached(reinterpret_cast<const unsigned char*>(sig.data()),
+                                  reinterpret_cast<const unsigned char*>(msg.data()), msg.size(),
+                                  reinterpret_cast<const unsigned char*>(pk.data()))) {
+      std::cout << "FAILED: signature does not match (the bundle was edited after signing; "
+                   "fields \"sig\", \"name\", \"created\" or \"sha256\")\n";
+      return 1;
+    }
+  }
+  std::cout << "OK: policy bundle verified\n";
+  std::cout << "  policy: " << b.name << " (sha256 " << b.sha << ")\n";
+  std::cout << "  created: " << b.created << "\n";
+  std::cout << "  mode: " << (pol.enforce ? "enforce" : "monitor") << ", " << pol.allow.size()
+            << " allowed host pattern(s)\n";
+  if (b.sig.empty())
+    std::cout << "  unsigned: the digest is self-consistent, but anyone could have written it\n";
+  else
+    std::cout << "  signed: ed25519, public key " << b.pub << "\n";
+  return 0;
+}
+
+struct PolicySide {
+  std::string label, sha, pub;
+  bool bundle = false, signed_bundle = false;
+  Policy pol;
+};
+
+static bool load_policy_side(const std::string& path, PolicySide& side, std::string& err) {
+  const std::string raw = read_file_bytes(path);
+  if (raw.empty()) {
+    err = "cannot read " + path;
+    return false;
+  }
+  const std::string text = rstrip(raw);
+  side.label = path;
+  if (text.rfind("{\"v\":1,\"kind\":\"", 0) == 0) {
+    PolicyBundle b;
+    if (!policy_bundle_parse(text, b, side.pol, err)) return false;
+    side.bundle = true;
+    side.signed_bundle = !b.sig.empty();
+    side.sha = b.sha;
+    side.pub = b.pub;
+    return true;
+  }
+  try {
+    side.pol = Policy::parse(text, path);
+  } catch (const std::exception& e) {
+    err = e.what();
+    return false;
+  }
+  side.sha = Sha256::of(text);
+  return true;
+}
+
+static std::string policy_describe(const PolicySide& s) {
+  std::string kind = s.bundle ? "bundle" : "policy file";
+  if (s.bundle) kind += s.signed_bundle ? ", signed ed25519" : ", unsigned";
+  return kind + "; sha256 " + s.sha;
+}
+
+static int cmd_policy_diff(int argc, char** argv) {
+  if (argc != 5) {
+    std::cerr << "usage: agentweir policy diff OLD NEW\n";
+    return 2;
+  }
+  PolicySide a, b;
+  std::string err;
+  if (!load_policy_side(argv[3], a, err)) {
+    std::cerr << "error: " << argv[3] << ": " << err << "\n";
+    return 2;
+  }
+  if (!load_policy_side(argv[4], b, err)) {
+    std::cerr << "error: " << argv[4] << ": " << err << "\n";
+    return 2;
+  }
+  std::cout << "policy diff: " << a.label << " -> " << b.label << "\n";
+  std::cout << "  old: " << policy_describe(a) << "\n";
+  std::cout << "  new: " << policy_describe(b) << "\n";
+  int changes = 0;
+  auto line = [&](const char* sign, const char* key, const std::string& value) {
+    std::cout << "  " << sign << " " << key << " " << value << "\n";
+    ++changes;
+  };
+  if (a.pol.enforce != b.pol.enforce) {
+    std::cout << "  mode: " << (a.pol.enforce ? "enforce" : "monitor") << " -> "
+              << (b.pol.enforce ? "enforce" : "monitor") << "\n";
+    ++changes;
+  }
+  const std::set<std::string> allow_a(a.pol.allow.begin(), a.pol.allow.end());
+  const std::set<std::string> allow_b(b.pol.allow.begin(), b.pol.allow.end());
+  for (const auto& h : allow_a)
+    if (!allow_b.count(h)) line("-", "allow", h);
+  for (const auto& h : allow_b)
+    if (!allow_a.count(h)) line("+", "allow", h);
+  for (int p : a.pol.ports)
+    if (!b.pol.ports.count(p)) line("-", "allow_ports", std::to_string(p));
+  for (int p : b.pol.ports)
+    if (!a.pol.ports.count(p)) line("+", "allow_ports", std::to_string(p));
+  for (const auto& h : a.pol.allow_private)
+    if (!b.pol.allow_private.count(h)) line("-", "allow_private", h);
+  for (const auto& h : b.pol.allow_private)
+    if (!a.pol.allow_private.count(h)) line("+", "allow_private", h);
+  for (const auto& m : a.pol.deny_methods)
+    if (!b.pol.deny_methods.count(m)) line("-", "deny_method", m);
+  for (const auto& m : b.pol.deny_methods)
+    if (!a.pol.deny_methods.count(m)) line("+", "deny_method", m);
+  for (const auto& t : a.pol.deny_tools)
+    if (!b.pol.deny_tools.count(t)) line("-", "deny_tool", t);
+  for (const auto& t : b.pol.deny_tools)
+    if (!a.pol.deny_tools.count(t)) line("+", "deny_tool", t);
+  for (const auto& t : a.pol.approval_tools)
+    if (!b.pol.approval_tools.count(t)) line("-", "approval_tool", t);
+  for (const auto& t : b.pol.approval_tools)
+    if (!a.pol.approval_tools.count(t)) line("+", "approval_tool", t);
+  if (changes == 0) {
+    std::cout << "no semantic differences";
+    if (a.sha != b.sha) std::cout << " (the files differ in bytes: comments, order or whitespace)";
+    std::cout << "\n";
+    return 0;
+  }
+  std::cout << changes << " change(s)\n";
+  std::cout << "  a signature proves who wrote a bundle; run 'agentweir policy verify BUNDLE --pub FILE' "
+               "before approving it\n";
+  return 1;
+}
+
 static int cmd_evidence(int argc, char** argv) {
   std::string log_path, out_path, bundle_path;
   for (int i = 2; i < argc; ++i) {
@@ -2702,6 +3244,7 @@ int main(int argc, char** argv) {
     if (cmd == "push") return cmd_push(argc, argv);
     if (cmd == "pull") return cmd_pull(argc, argv);
     if (cmd == "evidence") return cmd_evidence(argc, argv);
+    if (cmd == "policy") return cmd_policy(argc, argv);
     if (cmd == "wrap") return cmd_wrap(argc, argv);
     if (cmd == "suggest") return argc == 3 ? cmd_suggest(argv[2]) : usage();
     if (!parse_opts(argc, argv, 2, cmd == "run", o, err)) {
@@ -2715,7 +3258,6 @@ int main(int argc, char** argv) {
     if (cmd == "check") return cmd_check(o);
     if (cmd == "emit") return cmd_emit(o);
     if (cmd == "mcp-proxy") return cmd_mcp_proxy(o);
-    if (cmd == "policy") return cmd_policy(argc, argv);
     if (cmd == "proxy") return cmd_serve(o, false);
     if (cmd == "run") return cmd_serve(o, true);
   } catch (const std::exception& e) {

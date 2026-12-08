@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- Signed, diffable policy bundles: `policy keygen`, `policy sign`, `policy verify` and `policy diff`. A bundle is one canonical JSON line holding the exact policy bytes, their SHA-256, and an Ed25519 signature over the digest, the bundle name and the creation time. Verification needs only the bundle and the signer's public key - no server, no shared secret and no agentweir build. The embedded policy is re-parsed with the same fail-closed rules as a file on disk. A bundle edited after signing exits 1 and names the field: a changed policy fails on `sha256`, a changed timestamp or signature on the signature. Unsigned bundles detect accidental edits only and say so.
+- `policy diff OLD NEW` compares meaning rather than formatting (mode, allow, ports, private hosts, denied methods, denied tools, approval tools) and exits 1 on any change, 0 when only comments or order differ. `policy diff` accepts bundles or plain policy files.
+- Ed25519 is a subset of TweetNaCl (public domain) kept in `src/ed25519.hpp`; the unused Salsa20, Poly1305 and crypto_box code is not shipped. `agentweir selftest` now also runs the three RFC 8032 section 7.1 vectors, including rejection of an edited signature.
+- `policy` is dispatched before the shared option parser, so its subcommands can take options (`--out`, `--key`, `--pub`) without "unknown option".
+- `tests/test_policy_bundle.py` (47 checks) is part of `make test`, which is now 345 checks.
+
 ## 0.3.0
 - `agentweir run --confine` (Linux): kernel-enforced network confinement. The command runs in a new user and network namespace whose only interface is loopback; a relay there forwards each accepted connection to the proxy over `SCM_RIGHTS`, so policy, logging and capture are unchanged. Direct `connect()` calls - raw sockets, DNS, libraries that ignore proxy settings - fail in the kernel with `ENETUNREACH`, including connections to the host's own loopback. The log gains one `net.confine` record (`layer: net`, `confidence: enforced`) before the command starts. If the kernel refuses user namespaces, the run exits 2 and nothing is started; there is no silent fallback.
 - What `--confine` does not do is documented rather than glossed over: files, processes and filesystem Unix sockets are shared with the host, the command is uid 0 inside its namespace, and a command that kills its relay loses the network but cannot regain it.

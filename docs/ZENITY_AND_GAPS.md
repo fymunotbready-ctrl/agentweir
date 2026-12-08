@@ -110,12 +110,27 @@ read). Offline, deterministic, no cloud.
 - AC: a fixture log produces byte-identical graph JSON across runs and platforms;
   `agentweir timeline --json` validates against a published schema.
 
-### 4.4 Signed, diffable policy bundles
-`policy sign KEY`, `policy verify`, `policy diff OLD NEW` so one policy reaches 500
-laptops with no server, and a change can be reviewed as a diff.
-- AC: a bundle edited after signing fails verification with the offending field
-  named; `diff` lists added, removed and changed rules; a rollback is a signed
-  bundle too.
+### 4.4 Signed, diffable policy bundles — **built**
+`agentweir policy keygen`, `policy sign`, `policy verify`, `policy diff OLD NEW`
+so one policy reaches 500 laptops with no server, and a change can be reviewed as
+a diff.
+- A bundle is one canonical JSON line: the exact policy bytes (hex), their
+  SHA-256, and an Ed25519 signature over the digest, the bundle name and the
+  creation time. Verification needs only the bundle and the signer's public key.
+  The embedded policy is re-parsed with the same fail-closed rules as a file, so
+  a signed bundle cannot carry a key the parser would reject.
+- AC: met in `tests/test_policy_bundle.py` (47 checks). A bundle edited after
+  signing exits 1 with the offending field named (`sha256` for a changed policy,
+  the signature for a changed timestamp or `sig`); reformatting, a missing
+  `--pub`, a wrong key and a plain policy file offered as a bundle are refused;
+  an unsigned bundle verifies its digest and says it is forgeable; `diff` lists
+  added, removed and changed rules (mode, allow, ports, private hosts, methods,
+  tools, approval tools) and exits 1 on any change, 0 when only comments differ;
+  a rollback is a signed bundle too, so it still verifies and only `diff` shows
+  it; the RFC 8032 vectors run in `agentweir selftest`.
+- Ed25519 is a subset of TweetNaCl (public domain, cited in `src/ed25519.hpp`),
+  not a new dependency: SHA-512, field arithmetic and the signing code are in the
+  tree, and the unused Salsa20/Poly1305/crypto_box parts are not shipped.
 
 ### 4.5 Evidence as a merge blocker
 `agentweir gate LOG --policy P` exits non-zero when the log contradicts the
@@ -128,7 +143,7 @@ records), usable as a CI step.
 
 "Much better" is only credible if it is countable. Targets for v0.4:
 
-- Test count above 300 (currently 298), with the same ASan/UBSan + TSan matrix.
+- Test count above 300 (currently 345), with the same ASan/UBSan + TSan matrix.
 - **Zero** outbound connections from the tool: a test that runs the whole suite
   under a network namespace with no route out, and a check in CI that the binary
   contains no HTTP client symbols.

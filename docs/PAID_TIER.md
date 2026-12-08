@@ -59,8 +59,9 @@ change was made.
 
 ## What must exist before charging anyone
 
-1. `policy sign` / `policy verify` / `policy diff` with Ed25519 keys, verified
-   offline. Without this the Team tier has nothing in it.
+1. **Built** (2026-12-08): `policy keygen` / `policy sign` / `policy verify` /
+   `policy diff` with Ed25519 keys, verified offline. Without this the Team tier
+   had nothing in it.
 2. A retention/export command that produces an immutable bundle for a date range.
 3. An invoice (PDF) and a **bank wire** path. Card checkout is unavailable from
    Nepal, so do not design the funnel around Stripe.
