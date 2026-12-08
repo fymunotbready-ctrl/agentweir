@@ -44,6 +44,7 @@
 #include "net.hpp"
 #include "policy.hpp"
 #include "sha256.hpp"
+#include "verify_bundle_py.hpp"
 #include "util.hpp"
 
 using namespace aw;
@@ -436,6 +437,7 @@ static int usage() {
                "  agentweir policy explain FILE        plain-English summary\n"
                "  agentweir demo                      bundled harmless demo agent\n"
                "  agentweir audit LOGFILE             readable audit log + chain check\n"
+               "  agentweir evidence LOGFILE --out report.html [--bundle FILE.zip]\n"
                "  agentweir selftest\n"
                "  agentweir version\n"
                "\n"
@@ -2205,16 +2207,232 @@ static std::string html_escape(const std::string& s) {
   return out;
 }
 
+// ---- evidence bundle (store-only zip, no compression library needed) ------
+
+struct ZipEntry {
+  std::string name, data;
+};
+
+static uint32_t crc32_bytes(const std::string& data) {
+  static uint32_t table[256];
+  static bool ready = false;
+  if (!ready) {
+    for (uint32_t i = 0; i < 256; ++i) {
+      uint32_t c = i;
+      for (int k = 0; k < 8; ++k) c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
+      table[i] = c;
+    }
+    ready = true;
+  }
+  uint32_t c = 0xFFFFFFFFu;
+  for (unsigned char ch : data) c = table[(c ^ ch) & 0xFFu] ^ (c >> 8);
+  return c ^ 0xFFFFFFFFu;
+}
+
+static void put_u16(std::string& out, uint32_t v) {
+  out.push_back(static_cast<char>(v & 0xFF));
+  out.push_back(static_cast<char>((v >> 8) & 0xFF));
+}
+
+static void put_u32(std::string& out, uint32_t v) {
+  for (int i = 0; i < 4; ++i) out.push_back(static_cast<char>((v >> (8 * i)) & 0xFF));
+}
+
+static std::string path_base_name(const std::string& p) {
+  const size_t s = p.find_last_of('/');
+  return s == std::string::npos ? p : p.substr(s + 1);
+}
+
+static std::string read_file_bytes(const std::string& path) {
+  std::ifstream in(path, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
+// A zip with stored (uncompressed) entries. Stored keeps the writer small and
+// dependency-free; every unzip tool, Python's zipfile and Windows Explorer read
+// it. Fixed 1980-01-01 timestamps keep the archive reproducible for one input.
+static bool write_zip_file(const std::string& path, const std::vector<ZipEntry>& entries,
+                           std::string& err) {
+  if (entries.size() > 0xFFFF) {
+    err = "too many files for one bundle";
+    return false;
+  }
+  struct Cd {
+    std::string name;
+    uint32_t crc = 0, size = 0, offset = 0;
+  };
+  std::string out;
+  std::vector<Cd> cd;
+  for (const auto& e : entries) {
+    if (e.name.empty() || e.name.size() > 0xFFFF || e.data.size() > 0xFFFFFFFFull) {
+      err = "bundle entry name or size is out of range: " + e.name;
+      return false;
+    }
+    Cd c;
+    c.name = e.name;
+    c.crc = crc32_bytes(e.data);
+    c.size = static_cast<uint32_t>(e.data.size());
+    c.offset = static_cast<uint32_t>(out.size());
+    put_u32(out, 0x04034b50u);  // local file header
+    put_u16(out, 20);           // version needed to extract
+    put_u16(out, 0);            // flags
+    put_u16(out, 0);            // method: stored
+    put_u16(out, 0);            // mod time
+    put_u16(out, 0x21);         // mod date: 1980-01-01
+    put_u32(out, c.crc);
+    put_u32(out, c.size);
+    put_u32(out, c.size);
+    put_u16(out, static_cast<uint32_t>(e.name.size()));
+    put_u16(out, 0);            // extra field length
+    out += e.name;
+    out += e.data;
+    cd.push_back(c);
+  }
+  const uint32_t cd_offset = static_cast<uint32_t>(out.size());
+  for (const auto& c : cd) {
+    put_u32(out, 0x02014b50u);  // central directory header
+    put_u16(out, 20);           // version made by
+    put_u16(out, 20);           // version needed
+    put_u16(out, 0);
+    put_u16(out, 0);
+    put_u16(out, 0);
+    put_u16(out, 0x21);
+    put_u32(out, c.crc);
+    put_u32(out, c.size);
+    put_u32(out, c.size);
+    put_u16(out, static_cast<uint32_t>(c.name.size()));
+    put_u16(out, 0);            // extra
+    put_u16(out, 0);            // comment
+    put_u16(out, 0);            // disk number
+    put_u16(out, 0);            // internal attrs
+    put_u32(out, 0x81A40000u);  // external attrs: regular file, mode 0644
+    put_u32(out, c.offset);
+    out += c.name;
+  }
+  const uint32_t cd_size = static_cast<uint32_t>(out.size()) - cd_offset;
+  put_u32(out, 0x06054b50u);    // end of central directory
+  put_u16(out, 0);
+  put_u16(out, 0);
+  put_u16(out, static_cast<uint32_t>(cd.size()));
+  put_u16(out, static_cast<uint32_t>(cd.size()));
+  put_u32(out, cd_size);
+  put_u32(out, cd_offset);
+  put_u16(out, 0);
+  std::ofstream f(path, std::ios::binary | std::ios::trunc);
+  if (!f) {
+    err = "cannot write " + path;
+    return false;
+  }
+  f.write(out.data(), static_cast<std::streamsize>(out.size()));
+  if (!f) {
+    err = "cannot write " + path;
+    return false;
+  }
+  return true;
+}
+
+static std::string bundle_readme(uint64_t count, const std::string& head, const std::string& log_name,
+                                 bool has_checkpoint, bool checkpoint_signed, bool has_report) {
+  std::string r;
+  r += "# AgentWeir evidence bundle\n\n";
+  r += "Produced by `agentweir evidence` on " + iso_now() + ".\n\n";
+  r += "- Log file: `" + log_name + "` (plus any `" + log_name + ".N` rotated files)\n";
+  r += "- Records: " + std::to_string(count) + "\n";
+  r += "- Chain head (SHA-256 of the last record): `" + head + "`\n";
+  r += "- Checkpoint: ";
+  if (!has_checkpoint) r += "none in this bundle (truncation cannot be ruled out)\n";
+  else if (checkpoint_signed) r += "present and signed (key needed to check the signature)\n";
+  else r += "present, unsigned (detects truncation, not a forged checkpoint)\n";
+  r += "\n## What is in here\n\n";
+  r += "- `" + log_name + "` and any `" + log_name + ".N` rotated files: the log, oldest file first.\n";
+  if (has_checkpoint) r += "- `audit.jsonl.checkpoint`: the chain as it stood when it was checkpointed.\n";
+  if (has_report) r += "- `report.html`: a readable report of the same log (open in a browser).\n";
+  r += "- `verify.py`: a single-file verifier that needs only `python3`, not agentweir.\n";
+  r += "\n## Verify it yourself\n\n";
+  r += "    unzip <this-bundle>.zip -d evidence\n";
+  r += "    cd evidence\n";
+  r += "    python3 verify.py                  # checks ./" + log_name + " and its checkpoint\n";
+  if (checkpoint_signed)
+    r += "    python3 verify.py " + log_name + " --key key.txt   # also checks the signature\n";
+  r += "\nExit codes: `0` chain valid and the checkpoint matches; `1` the log or the\n";
+  r += "checkpoint does not verify (the message names the record); `3` the chain is\n";
+  r += "self-consistent but there is no checkpoint, so cut-off records would not be\n";
+  r += "detected. Treat `3` as unproven, not as success.\n";
+  r += "\nThe verifier checks every record's own SHA-256, the link to the record before\n";
+  r += "it, and that the sequence numbers have no gap, across the active log and the\n";
+  r += "rotated files. With a checkpoint it also checks that the record the\n";
+  r += "checkpoint names is still present with the same hash.\n";
+  r += "\n## What this bundle does and does not prove\n\n";
+  r += "It proves the log has not been edited, deleted, reordered or short of a\n";
+  r += "signed checkpoint since it was written. It does not prove the log is\n";
+  r += "complete: whoever can write to the log directory can build a new chain, which\n";
+  r += "is why a checkpoint must be kept somewhere they cannot write. It also does\n";
+  r += "not prove the agent did nothing else: HTTPS content is not inspected (host\n";
+  r += "and port only), plain `run` relies on proxy environment variables unless\n";
+  r += "`--confine` was used on Linux, `deny_tool` is name filtering, and\n";
+  r += "agent-reported (`best_effort`) records are claims, not evidence.\n";
+  return r;
+}
+
+static bool write_evidence_bundle(const std::string& log, const std::string& report,
+                                  const std::string& bundle, std::string& err) {
+  uint64_t count = 0, seq = 0;
+  std::string head, verr;
+  if (!AuditLog::verify_locked(log, verr, count, head, seq)) {
+    err = "log failed verification: " + verr;
+    return false;
+  }
+  const std::vector<std::string> segs = AuditLog::segments(log);
+  if (segs.empty()) {
+    err = "no log files found for " + log;
+    return false;
+  }
+  std::vector<ZipEntry> entries;
+  for (const auto& seg : segs) {
+    const std::string data = read_file_bytes(seg);
+    if (data.empty()) {
+      err = "cannot read " + seg;
+      return false;
+    }
+    entries.push_back({path_base_name(seg), data});
+  }
+  bool has_checkpoint = false, checkpoint_signed = false;
+  const std::string cp = checkpoint_path(log);
+  std::ifstream cpf(cp, std::ios::binary);
+  if (cpf) {
+    const std::string data = read_file_bytes(cp);
+    if (!data.empty()) {
+      has_checkpoint = true;
+      checkpoint_signed = data.find("\"hmac\":\"") != std::string::npos;
+      entries.push_back({path_base_name(cp), data});
+    }
+  }
+  bool has_report = false;
+  if (!report.empty()) {
+    const std::string data = read_file_bytes(report);
+    if (!data.empty()) {
+      has_report = true;
+      entries.push_back({path_base_name(report), data});
+    }
+  }
+  entries.push_back({"verify.py", std::string(kVerifyBundlePy)});
+  entries.push_back({"README.md", bundle_readme(count, head, path_base_name(log), has_checkpoint,
+                                                checkpoint_signed, has_report)});
+  return write_zip_file(bundle, entries, err);
+}
+
 static int cmd_evidence(int argc, char** argv) {
-  std::string log_path, out_path;
+  std::string log_path, out_path, bundle_path;
   for (int i = 2; i < argc; ++i) {
     std::string a = argv[i];
     if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+    else if (a == "--bundle" && i + 1 < argc) bundle_path = argv[++i];
     else if (log_path.empty() && a.rfind("--", 0) != 0) log_path = a;
     else { std::cerr << "error: unknown option " << a << "\n"; return 2; }
   }
-  if (log_path.empty() || out_path.empty()) {
-    std::cerr << "usage: agentweir evidence LOG --out report.html\n";
+  if (log_path.empty() || (out_path.empty() && bundle_path.empty())) {
+    std::cerr << "usage: agentweir evidence LOG --out report.html [--bundle FILE.zip]\n"
+                 "       agentweir evidence LOG --bundle FILE.zip\n";
     return 2;
   }
   std::vector<std::string> lines;
@@ -2266,6 +2484,7 @@ static int cmd_evidence(int argc, char** argv) {
     if (type == "file.write" || type == "file.delete") files.push_back(l);
   }
 
+  if (!out_path.empty()) {
   std::ofstream f(out_path);
   if (!f) { std::cerr << "error: cannot write " << out_path << "\n"; return 2; }
   f << "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n";
@@ -2346,6 +2565,16 @@ static int cmd_evidence(int argc, char** argv) {
   f << "</body></html>\n";
   f.close();
   std::cout << "wrote " << out_path << "\n";
+  }
+
+  if (!bundle_path.empty()) {
+    std::string berr;
+    if (!write_evidence_bundle(log_path, out_path, bundle_path, berr)) {
+      std::cerr << "error: " << berr << "\n";
+      return 2;
+    }
+    std::cout << "wrote " << bundle_path << "\n";
+  }
   return 0;
 }
 

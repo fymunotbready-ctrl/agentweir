@@ -68,8 +68,12 @@ agentweir run --policy policy.conf --log audit.jsonl -- \
 agentweir report audit.jsonl                              # allowed / blocked / would-block per host
 agentweir evidence audit.jsonl --out report.html          # shareable report with the limits printed on it
 agentweir verify audit.jsonl                              # chain valid
+agentweir evidence audit.jsonl --bundle evidence.zip      # log + checkpoint + verify.py
+unzip -q evidence.zip -d evidence && python3 evidence/verify.py
 ```
 Tamper with one record and `verify` fails with `hash mismatch (record was modified)`. Create a key (`head -c 32 /dev/urandom > key.txt`), run `agentweir checkpoint audit.jsonl --key key.txt`, cut records off the end, and `verify --key key.txt` reports the truncation instead of passing.
+
+**The bundle is the part you can hand to somebody else.** It is a zip of the log, its rotated files, the checkpoint, the HTML report and `verify.py`, a single file that needs only `python3`, not agentweir, the source, or a network connection. They unzip it and run `python3 verify.py`: exit 0 means the chain is valid and the checkpoint matches, 1 means it does not (the message names the record), and 3 means the chain is self-consistent but there is no checkpoint, so cut-off records cannot be ruled out. 3 is unproven, not a pass. A signed checkpoint additionally needs the key file, which is deliberately **not** in the bundle.
 
 ### 1. See a connection get blocked
 The example policy allows only a few package hosts, so a request to `example.com` is blocked:
@@ -129,6 +133,7 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `run --policy FILE [--log FILE] [--watch DIR] [--confine] -- CMD...` | Runs CMD with its web traffic going through agentweir; `--watch` also records file changes in DIR, `--confine` (Linux) makes the network limit kernel-enforced |
 | `mcp-proxy [--policy FILE] [--log FILE] -- MCP-SERVER...` | Relays MCP over stdio, records tool calls, enforces `deny_tool` |
 | `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |
+| `evidence LOGFILE [--out HTML] [--bundle ZIP]` | Report of the log, and/or a zip with the log, checkpoint and a standalone `verify.py` |
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block, plus a summary of proc/file/tool events |
 | `suggest LOGFILE` | Drafts a policy from what was observed |
 | `hall LOGFILE` | Supervisory scan: flags blocked connections, denied tools, deletions, best-effort records |
@@ -269,26 +274,29 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-223 checks, and which detector each kind of test ran under is listed below rather
-than implied. 60 end-to-end proxy checks (blocking, bypass attempts, malformed
+298 checks, and which detector each kind of test ran under is listed below rather
+than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
 checkpoints with and without a key, redaction, hostile input), 86 Phase 2 checks
 (MCP relay and `deny_tool`, malformed and oversized MCP messages, invalid UTF-8,
 secrets in tool arguments, command and file capture, symlinks and hostile
 filenames, emit validation, 20 concurrent emitters on one chain, both SDKs, and
-the end-to-end demo) and 40 Phase 3 checks (kernel confinement: direct
+the end-to-end demo), 48 Phase 3 checks (kernel confinement: direct
 connections to the host's loopback and to the public internet failing in the
 kernel, proxied traffic and policy still working from inside the namespace, 20
 concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and
-consecutive runs on one chain). The log chain is re-verified independently in
-Python, not only by our own verifier.
+consecutive runs on one chain) and 51 evidence-bundle checks (the shipped
+`verify.py` run on its own against an extracted bundle: tamper, truncation, no
+checkpoint, signed checkpoint with and without the key, rotated segments, and
+agreement with `agentweir verify` on the count and chain head). The log chain is
+re-verified independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo (183 checks) | AddressSanitizer + UBSan | `make test` |
-| confined network path (40 checks) | AddressSanitizer + UBSan | `make test` |
-| confined network path (same 40 checks) | ThreadSanitizer | `make confine-tsan` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles (250 checks) | AddressSanitizer + UBSan | `make test` |
+| confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
+| confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 
 All of the above was run on Linux x86_64 (a gVisor sandbox VM, kernel 4.19.0-gvisor).
 

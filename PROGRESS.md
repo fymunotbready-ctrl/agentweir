@@ -11,3 +11,5 @@ One line per completed task. Append only.
 - 2026-12-06: Phase 6 done (macOS tested-notes, WSL2 marked untested, agent-evidence action).
 - 2026-12-06: Phase 7 done (threat model review-ready + assumptions, REVIEW_PACKAGE.md, stress 293/7 ASan + 300/0 TSan, confine-tsan 48/0, fuzz passed).
 - 2026-12-06: Phase 8 done (DEMO_SCRIPT.md, demo data refreshed, FINAL_REPORT.md written).
+- 2026-12-08: Landing page moved to `site/` so GitHub Pages cannot serve `docs/` (business, pricing, competitor docs); LAUNCH.md Pages steps updated to `/site` with an explicit warning. `make test` green: 298 checks.
+- 2026-12-08: Gap 4.1 built: `agentweir evidence LOG --bundle ZIP` writes the log, rotated segments, checkpoint, report and `tools/verify_bundle.py` into a store-only zip; standalone verifier tested (tamper, truncation, no-checkpoint exit 3, signed checkpoint, rotation, count/head agreement) — tests/test_evidence.py 51/51, added to `make test`.

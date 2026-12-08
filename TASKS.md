@@ -47,3 +47,10 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 - [x] 8.2 Seeded public demo mode refreshed with realistic coding-agent sessions
 - [x] 8.3 Fresh clone, full test run, compose up, run the demo script end to end, record results (verified via CI run #61: build-test all OS, smoke-compose, scanner, getting-started all green)
 - [x] 8.4 Write `FINAL_REPORT.md`
+
+## Phase 9: Commercial gaps (from `docs/ZENITY_AND_GAPS.md`)
+- [x] 9.1 Offline-verifiable evidence bundle: `evidence LOG --bundle ZIP` with `verify.py`, README, and 51 checks
+- [ ] 9.2 Enforcement that does not depend on the agent cooperating (macOS seatbelt)
+- [ ] 9.3 Local step-level timeline with causal links (`timeline --json`)
+- [ ] 9.4 Signed, diffable policy bundles (`policy sign` / `verify` / `diff`)
+- [ ] 9.5 Evidence as a merge blocker (`gate LOG --policy P` as a CI step)

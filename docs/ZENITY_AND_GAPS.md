@@ -79,13 +79,20 @@ somewhere a local, verifiable tool can be measurably ahead.
 
 Each has an acceptance test; a feature is not done until the test exists.
 
-### 4.1 Offline-verifiable evidence bundle
-`agentweir evidence --bundle` produces a zip: the JSONL log, rotated files, the
-signed checkpoint, a `README` with exact commands, and a **standalone verifier**
-that needs nothing of ours — a single Python file using only the standard library.
-- AC: on a machine with only `python3`, `verify.py` returns 0 and prints the record
-  count and chain head; editing one byte returns non-zero with the record number;
-  truncating without the checkpoint is reported as unverifiable, not as success.
+### 4.1 Offline-verifiable evidence bundle — **built**
+`agentweir evidence LOG --bundle FILE.zip` writes a zip containing the JSONL log
+and every rotated file, the checkpoint if one exists, the HTML report if one was
+asked for, a `README.md` with the exact commands, and `verify.py` — a single
+standard-library Python file that needs nothing of agentweir.
+- AC: met in `tests/test_evidence.py` (51 checks). With only `python3`,
+  `verify.py` prints the record count and chain head; a one-byte edit exits 1 and
+  names the record; truncation against a checkpoint exits 1; **no checkpoint exits
+  3 and prints `UNVERIFIABLE`**, never 0; a signed checkpoint checked without the
+  key exits 1; rotated segments are walked oldest-first and the count matches
+  `agentweir verify`.
+- The zip is written store-only (no compression library), so the binary gains no
+  dependency. `tools/verify_bundle.py` is the source of the shipped verifier;
+  `scripts/embed_verifier.py` embeds it and a test fails if the two drift.
 - Why it wins: this is the one thing a console cannot give you. You can hand it to
   an auditor, a customer, or a court, and they check it themselves.
 
@@ -121,7 +128,7 @@ records), usable as a CI step.
 
 "Much better" is only credible if it is countable. Targets for v0.4:
 
-- Test count above 300 (currently 223), with the same ASan/UBSan + TSan matrix.
+- Test count above 300 (currently 298), with the same ASan/UBSan + TSan matrix.
 - **Zero** outbound connections from the tool: a test that runs the whole suite
   under a network namespace with no route out, and a check in CI that the binary
   contains no HTTP client symbols.
