@@ -441,6 +441,11 @@ static int usage() {
                "  agentweir policy sign FILE [--key KEYFILE] [--out BUNDLE]\n"
                "  agentweir policy verify BUNDLE --pub KEYFILE\n"
                "  agentweir policy diff OLD NEW        semantic changes (exit 1 if any)\n"
+               "  agentweir licence keygen [--out FILE] create an ed25519 licence key\n"
+               "  agentweir licence issue --key KEYFILE --to NAME --expires YYYY-MM-DD [--out FILE]\n"
+               "                  issue an offline licence line\n"
+               "  agentweir licence verify FILE [--pub KEYFILE] [--at YYYY-MM-DD]\n"
+               "                  signature, edit and expiry check, with no server\n"
                "  agentweir gate LOG --policy FILE|BUNDLE [--pub KEYFILE] [--require-signed]\n"
                "                  [--summary FILE]  CI check: log vs policy\n"
                "  agentweir timeline LOG [--json] [--session ID]  ordered steps + causal edges\n"
@@ -3480,16 +3485,9 @@ static std::string rstrip(const std::string& s) {
   return s.substr(0, e);
 }
 
-static int cmd_policy_keygen(int argc, char** argv) {
-  std::string out_path = "agentweir-policy.key";
-  for (int i = 3; i < argc; ++i) {
-    const std::string a = argv[i];
-    if (a == "--out" && i + 1 < argc) out_path = argv[++i];
-    else {
-      std::cerr << "usage: agentweir policy keygen [--out FILE]\n";
-      return 2;
-    }
-  }
+// Writes a new Ed25519 signing key: 32 random bytes as hex, file mode 0600.
+// Policy bundles, licence lines and (optionally) checkpoints all use this seed.
+static int write_new_signing_key(const std::string& out_path) {
   unsigned char seed[32];
   {
     std::ifstream rnd("/dev/urandom", std::ios::binary);
@@ -3521,6 +3519,19 @@ static int cmd_policy_keygen(int argc, char** argv) {
   std::cout << "public key: " << hex_encode(std::string(reinterpret_cast<const char*>(sk) + 32, 32)) << "\n";
   std::cout << "give the public key to everyone who verifies; they never need the signing key\n";
   return 0;
+}
+
+static int cmd_policy_keygen(int argc, char** argv) {
+  std::string out_path = "agentweir-policy.key";
+  for (int i = 3; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+    else {
+      std::cerr << "usage: agentweir policy keygen [--out FILE]\n";
+      return 2;
+    }
+  }
+  return write_new_signing_key(out_path);
 }
 
 static int cmd_policy_sign(int argc, char** argv) {
@@ -3678,6 +3689,305 @@ static int cmd_policy_verify(int argc, char** argv) {
   else
     std::cout << "  signed: ed25519, public key " << b.pub << "\n";
   return 0;
+}
+
+// ---- offline licence keys -------------------------------------------------
+//
+// A licence is one canonical JSON line signed with the same Ed25519 code as a
+// policy bundle. It is checked on the buyer's machine, so no server is asked
+// and no account is needed. This proves who issued the line and that nobody
+// edited it. It does not stop anyone from building the source, which the
+// FSL licence already allows for internal use: the paid tier sells support and
+// team features, never permission to run the binary.
+static const char* const kLicenceKind = "agentweir-licence";
+
+struct Licence {
+  std::string id, to, created, expires, pub, sig;
+};
+
+static std::string licence_json(const Licence& l) {
+  std::string out = std::string("{\"v\":1,\"kind\":\"") + kLicenceKind + "\",\"id\":\"" + l.id +
+                    "\",\"to\":\"" + l.to + "\",\"created\":\"" + l.created +
+                    "\",\"expires\":\"" + l.expires + "\"";
+  if (!l.sig.empty())
+    out += ",\"alg\":\"ed25519\",\"pub\":\"" + l.pub + "\",\"sig\":\"" + l.sig + "\"";
+  out += "}";
+  return out;
+}
+
+static std::string licence_sig_message(const Licence& l) {
+  return std::string("agentweir-licence-v1\n") + l.id + "\n" + l.to + "\n" + l.created + "\n" + l.expires;
+}
+
+// The licensee name is signed and re-serialised, so keep it to text that needs
+// no JSON escaping. Company names with quotes are not worth an escaping bug in
+// the thing that proves a payment.
+static bool licence_name_ok(const std::string& s) {
+  if (s.empty() || s.size() > 128) return false;
+  for (char c : s)
+    if (c < 0x20 || c == 0x7f || c == '"' || c == '\\') return false;
+  return true;
+}
+
+static bool licence_date_ok(const std::string& d) {
+  if (d.size() != 10 || d[4] != '-' || d[7] != '-') return false;
+  for (size_t i = 0; i < d.size(); ++i) {
+    if (i == 4 || i == 7) continue;
+    if (d[i] < '0' || d[i] > '9') return false;
+  }
+  const int year = std::atoi(d.substr(0, 4).c_str());
+  const int month = std::atoi(d.substr(5, 2).c_str());
+  const int day = std::atoi(d.substr(8, 2).c_str());
+  return year >= 2000 && year <= 9999 && month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
+static std::string random_hex(size_t bytes) {
+  std::string raw(bytes, '\0');
+  std::ifstream rnd("/dev/urandom", std::ios::binary);
+  if (!rnd || !rnd.read(&raw[0], static_cast<std::streamsize>(bytes))) return "";
+  return hex_encode(raw);
+}
+
+static std::string licence_shape_diff(const std::string& text, const Licence& l) {
+  const std::string canon = licence_json(l);
+  for (const char* key : {"id", "to", "created", "expires", "alg", "pub", "sig"}) {
+    if (field_str(canon, key) != field_str(text, key))
+      return std::string("field \"") + key + "\" was edited outside 'agentweir licence issue'";
+  }
+  return "the licence is not the canonical line 'agentweir licence issue' writes "
+         "(extra whitespace, duplicate fields or an unknown field)";
+}
+
+// Checks format, the signature fields' shape and canonical form. The signature
+// itself needs the public key, so that belongs to `licence verify`.
+static bool licence_parse(const std::string& text, Licence& l, std::string& err) {
+  const std::string head = std::string("{\"v\":1,\"kind\":\"") + kLicenceKind + "\"";
+  if (text.size() < 60 || text.rfind(head, 0) != 0 || text.back() != '}') {
+    err = "not an agentweir licence";
+    return false;
+  }
+  l.id = field_str(text, "id");
+  l.to = field_str(text, "to");
+  l.created = field_str(text, "created");
+  l.expires = field_str(text, "expires");
+  l.pub = to_lower(field_str(text, "pub"));
+  l.sig = to_lower(field_str(text, "sig"));
+  const std::string alg = field_str(text, "alg");
+  std::string id_bytes;
+  if (l.id.size() != 16 || !hex_decode(l.id, id_bytes) || id_bytes.size() != 8) {
+    err = "field \"id\" must be 16 hex characters";
+    return false;
+  }
+  if (!licence_name_ok(l.to)) {
+    err = "field \"to\" is missing, too long, or has a quote or backslash";
+    return false;
+  }
+  if (l.created.empty()) {
+    err = "field \"created\" is missing";
+    return false;
+  }
+  if (!licence_date_ok(l.expires)) {
+    err = "field \"expires\" is not a YYYY-MM-DD date";
+    return false;
+  }
+  if (l.sig.empty() != l.pub.empty() || (!l.sig.empty() && alg != "ed25519")) {
+    err = "fields \"alg\", \"pub\" and \"sig\" must be present together, with alg \"ed25519\"";
+    return false;
+  }
+  if (!l.sig.empty()) {
+    std::string pk, sig;
+    if (l.pub.size() != 64 || l.sig.size() != 128 || !hex_decode(l.pub, pk) ||
+        !hex_decode(l.sig, sig) || pk.size() != 32 || sig.size() != 64) {
+      err = "field \"pub\" or \"sig\" has the wrong length or is not hex";
+      return false;
+    }
+  }
+  if (licence_json(l) != text) {
+    err = licence_shape_diff(text, l);
+    return false;
+  }
+  return true;
+}
+
+static int cmd_licence_keygen(int argc, char** argv) {
+  std::string out_path = "agentweir-licence.key";
+  for (int i = 3; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+    else {
+      std::cerr << "usage: agentweir licence keygen [--out FILE]\n";
+      return 2;
+    }
+  }
+  return write_new_signing_key(out_path);
+}
+
+static int cmd_licence_issue(int argc, char** argv) {
+  std::string key_path, to, expires, out_path = "licence.json";
+  for (int i = 3; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--key" && i + 1 < argc) key_path = argv[++i];
+    else if (a == "--to" && i + 1 < argc) to = argv[++i];
+    else if (a == "--expires" && i + 1 < argc) expires = argv[++i];
+    else if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+    else {
+      std::cerr << "usage: agentweir licence issue --key KEYFILE --to NAME --expires YYYY-MM-DD "
+                   "[--out FILE]\n";
+      return 2;
+    }
+  }
+  if (key_path.empty() || to.empty() || expires.empty()) {
+    std::cerr << "usage: agentweir licence issue --key KEYFILE --to NAME --expires YYYY-MM-DD "
+                 "[--out FILE]\n";
+    return 2;
+  }
+  if (!licence_name_ok(to)) {
+    std::cerr << "error: --to must be 1-128 characters with no quote or backslash\n";
+    return 2;
+  }
+  if (!licence_date_ok(expires)) {
+    std::cerr << "error: --expires must be a date in the form YYYY-MM-DD\n";
+    return 2;
+  }
+  const std::string today = iso_now().substr(0, 10);
+  if (expires < today) {
+    std::cerr << "error: --expires " << expires << " is before today (" << today
+              << "); a licence that is already expired helps nobody\n";
+    return 2;
+  }
+  std::string seed, kerr;
+  if (!read_hex_file(key_path, 32, seed, kerr)) {
+    std::cerr << "error: " << kerr << "\n";
+    return 2;
+  }
+  Licence l;
+  l.id = random_hex(8);
+  if (l.id.empty()) {
+    std::cerr << "error: cannot read /dev/urandom for a licence id\n";
+    return 2;
+  }
+  l.to = to;
+  l.created = iso_now();
+  l.expires = expires;
+  unsigned char sk[64], sig[64];
+  ed25519::keypair_from_seed(sk, reinterpret_cast<const unsigned char*>(seed.data()));
+  const std::string msg = licence_sig_message(l);
+  if (ed25519::sign_detached(sig, reinterpret_cast<const unsigned char*>(msg.data()), msg.size(), sk) != 0) {
+    std::cerr << "error: signing failed\n";
+    return 2;
+  }
+  l.pub = hex_encode(std::string(reinterpret_cast<const char*>(sk) + 32, 32));
+  l.sig = hex_encode(std::string(reinterpret_cast<const char*>(sig), 64));
+  std::ofstream f(out_path, std::ios::binary | std::ios::trunc);
+  if (!f) {
+    std::cerr << "error: cannot write " << out_path << "\n";
+    return 2;
+  }
+  f << licence_json(l) << "\n";
+  f.close();
+  std::cout << "wrote " << out_path << "\n";
+  std::cout << "  id: " << l.id << "\n";
+  std::cout << "  to: " << l.to << "\n";
+  std::cout << "  expires: " << l.expires << " (inclusive)\n";
+  std::cout << "  signed: ed25519\n";
+  std::cout << "  public key: " << l.pub << "\n";
+  std::cout << "  verify with: agentweir licence verify " << out_path << " --pub FILE\n";
+  return 0;
+}
+
+// Exit 0 valid, 1 proven bad (edited, wrong key, bad signature, expired),
+// 2 bad invocation, 3 cannot be proven (unsigned, or signed with no --pub).
+static int cmd_licence_verify(int argc, char** argv) {
+  std::string path, pub_path, at_date;
+  for (int i = 3; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--pub" && i + 1 < argc) pub_path = argv[++i];
+    else if (a == "--at" && i + 1 < argc) at_date = argv[++i];
+    else if (path.empty() && a.rfind("--", 0) != 0) path = a;
+    else {
+      std::cerr << "usage: agentweir licence verify FILE [--pub KEYFILE] [--at YYYY-MM-DD]\n";
+      return 2;
+    }
+  }
+  if (path.empty()) {
+    std::cerr << "usage: agentweir licence verify FILE [--pub KEYFILE] [--at YYYY-MM-DD]\n";
+    return 2;
+  }
+  const std::string today = at_date.empty() ? iso_now().substr(0, 10) : at_date;
+  if (!licence_date_ok(today)) {
+    std::cerr << "error: --at must be a date in the form YYYY-MM-DD\n";
+    return 2;
+  }
+  const std::string raw = read_file_bytes(path);
+  if (raw.empty()) {
+    std::cout << "FAILED: cannot read licence: " << path << "\n";
+    return 1;
+  }
+  Licence l;
+  std::string err;
+  if (!licence_parse(rstrip(raw), l, err)) {
+    std::cout << "FAILED: " << err << "\n";
+    return 1;
+  }
+  if (l.sig.empty()) {
+    if (!pub_path.empty()) {
+      std::cout << "FAILED: the licence is not signed but --pub was given\n";
+      return 1;
+    }
+    std::cout << "UNPROVEN: the licence has no signature (anyone could have written it)\n";
+    std::cout << "  id: " << l.id << "\n  to: " << l.to << "\n  expires: " << l.expires << "\n";
+    return 3;
+  }
+  if (pub_path.empty()) {
+    std::cout << "FAILED: the licence is signed; pass --pub FILE (the issuer's public key)\n";
+    return 1;
+  }
+  std::string trusted, kerr;
+  if (!read_hex_file(pub_path, 32, trusted, kerr)) {
+    std::cout << "FAILED: " << kerr << "\n";
+    return 1;
+  }
+  if (hex_encode(trusted) != l.pub) {
+    std::cout << "FAILED: issued with a different key than --pub (field \"pub\" does not match)\n";
+    return 1;
+  }
+  std::string sig, pk;
+  hex_decode(l.sig, sig);
+  hex_decode(l.pub, pk);
+  const std::string msg = licence_sig_message(l);
+  if (sig.size() != 64 || pk.size() != 32 ||
+      !ed25519::verify_detached(reinterpret_cast<const unsigned char*>(sig.data()),
+                                reinterpret_cast<const unsigned char*>(msg.data()), msg.size(),
+                                reinterpret_cast<const unsigned char*>(pk.data()))) {
+    std::cout << "FAILED: signature does not match (the licence was edited after issue; "
+                 "fields \"sig\", \"id\", \"to\", \"created\" or \"expires\")\n";
+    return 1;
+  }
+  if (l.expires < today) {
+    std::cout << "EXPIRED: the licence for " << l.to << " ended on " << l.expires
+              << " (checked as of " << today << ")\n";
+    return 1;
+  }
+  std::cout << "OK: licence verified\n";
+  std::cout << "  id: " << l.id << "\n";
+  std::cout << "  to: " << l.to << "\n";
+  std::cout << "  created: " << l.created << "\n";
+  std::cout << "  expires: " << l.expires << " (checked as of " << today << ")\n";
+  std::cout << "  signed: ed25519, public key " << l.pub << "\n";
+  return 0;
+}
+
+static int cmd_licence(int argc, char** argv) {
+  if (argc < 3) {
+    std::cerr << "usage: agentweir licence keygen|issue|verify ...\n";
+    return 2;
+  }
+  const std::string sub = argv[2];
+  if (sub == "keygen") return cmd_licence_keygen(argc, argv);
+  if (sub == "issue") return cmd_licence_issue(argc, argv);
+  if (sub == "verify") return cmd_licence_verify(argc, argv);
+  std::cerr << "error: unknown licence subcommand: " << sub << "\n";
+  return 2;
 }
 
 // The gate's policy input. A plain policy file is used as written; a bundle is
@@ -4275,6 +4585,7 @@ int main(int argc, char** argv) {
     if (cmd == "retain") return cmd_retain(argc, argv);
     if (cmd == "fleet") return cmd_fleet(argc, argv);
     if (cmd == "policy") return cmd_policy(argc, argv);
+    if (cmd == "licence" || cmd == "license") return cmd_licence(argc, argv);
     if (cmd == "wrap") return cmd_wrap(argc, argv);
     if (cmd == "suggest") return argc == 3 ? cmd_suggest(argv[2]) : usage();
     if (!parse_opts(argc, argv, 2, cmd == "run", o, err)) {

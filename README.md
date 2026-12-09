@@ -397,7 +397,7 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-669 checks, and which detector each kind of test ran under is listed below rather
+711 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
@@ -422,7 +422,12 @@ nothing being refused, and a tampered source being refused) 49
 policy-bundle checks (key generation and the RFC 8032 Ed25519 vectors, signing,
 a bundle edited after signing failing and naming the field, an unsigned bundle
 exiting 3 as unproven,
-an embedded policy the parser would reject, and semantic diff/rollback), 90
+an embedded policy the parser would reject, and semantic diff/rollback), 42
+licence checks (key generation, issuing a signed line for a licensee and an end
+date, a licence edited after issue failing the signature, an expired licence
+exiting 1 while the end date itself is still valid, a licence issued with another
+key naming the wrong field, an unsigned licence exiting 3 as unproven, and the
+canonical-form and usage refusals), 90
 gate checks (exit codes for a matching log, an unexpected host, a denied tool, a
 large write, a best-effort record, a tampered log and a missing log; the markdown
 job summary; one real proxy session; and signed policy bundles: a signed bundle
@@ -448,7 +453,7 @@ independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, init templates, gate, timeline, fleet (669 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, licences, init templates, gate, timeline, fleet (711 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 

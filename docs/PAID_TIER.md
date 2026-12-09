@@ -25,6 +25,7 @@ many people, and someone accountable for the record.
 | Binary, local commands, local reports | yes | yes | yes |
 | Machines / internal users | unlimited | unlimited | unlimited |
 | **Signed policy bundles** (`policy sign`, `policy verify`, `policy diff`) — one policy, every laptop, no server | – | yes | yes |
+| **Offline licence lines** (`licence keygen`, `licence issue`, `licence verify`) — a signed line with a licensee and an end date, checked on the buyer's machine with no server and no account | – | yes | yes |
 | **Scheduled retention + export** (evidence kept for a contract period, exported on a schedule) | manual | yes | yes |
 | **Fleet report** (`fleet` over many bundles: which machine verified, which did not) | – | yes | yes |
 | **Shared approval inbox** — every human decision on one record, not per laptop | – | yes | yes |
@@ -36,6 +37,12 @@ many people, and someone accountable for the record.
 
 Every row in the paid column is a feature or a service obligation. None of them is
 "a licence to use the software".
+
+The licence line is the same: it is a receipt for a support contract and the team
+features above, not a key that unlocks the binary. `licence verify` says who
+issued it, that nobody edited it, and whether the end date has passed. It cannot
+stop anyone from building the source, and it is not meant to: the FSL already
+grants free internal use.
 
 ## The one thing the licence does restrict
 
