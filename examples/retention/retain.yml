@@ -1,0 +1,59 @@
+# Retention in CI, as a template.
+#
+# This is a starting point, not a working job: a CI runner has no long-lived
+# audit log, so you must bring the log to the job (an artifact, a mounted volume,
+# or a self-hosted runner). Set the repository variable AGENTWEIR_LOG to the path
+# the runner will see. It is a template because the storage step is yours.
+name: retention
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: make
+
+      # Replace this with your own step: restore the log from object storage, an
+      # artifact, or a mounted volume. Without it the job stops here.
+      - name: Bring the log
+        run: |
+          test -n "${{ vars.AGENTWEIR_LOG }}" || {
+            echo "set the AGENTWEIR_LOG repository variable"; exit 1; }
+          test -f "${{ vars.AGENTWEIR_LOG }}" || {
+            echo "no log at ${{ vars.AGENTWEIR_LOG }}"; exit 1; }
+
+      - name: Trim to the retention window
+        env:
+          AGENTWEIR_BIN: ./agentweir
+          AGENTWEIR_LOG: ${{ vars.AGENTWEIR_LOG }}
+          AGENTWEIR_RETAIN_DAYS: "400"
+        run: bash examples/retention/retain.sh
+
+      - name: Keep the trimmed copy as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: retained-${{ github.run_id }}
+          path: ${{ vars.AGENTWEIR_LOG }}*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Retention run"
+            echo ""
+            echo "- log: \`${{ vars.AGENTWEIR_LOG }}\`"
+            echo "- window: ${{ vars.AGENTWEIR_RETAIN_DAYS }} days"
+            echo "- result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -34,14 +34,22 @@ The MCP client talks to `mcp-proxy` over stdin/stdout as if it were the server;
 `mcp-proxy` runs the real server and relays every message unchanged.
 
 - **Recorded:** each `tools/call` (tool name, a canonical hash of the arguments,
-  their size, a redacted preview of at most 200 characters) and each
-  `resources/read` (URI), plus `mcp.start` and `mcp.exit`. Other requests —
-  `initialize`, `tools/list`, `prompts/get` — are relayed without a record, so
-  the log is an index of actions rather than a transcript.
+  their size, a redacted preview of at most 200 characters), each
+  `resources/read` (URI), each `prompts/get` (template name and argument hash),
+  and each MCP **sampling request** (the prompt a server asks a model to read: a
+  SHA-256 of the exact text, its size, and a redacted preview of at most 300
+  characters), plus `mcp.start` and `mcp.exit`. Other requests — `initialize`,
+  `tools/list` — are relayed without a record, so the log is an index of actions
+  and prompts rather than a transcript.
+- **The sampling record is one-way.** The hash lets two records be compared
+  without the text being on disk; it does not show that the model read the text,
+  and the model's answer is not recorded.
 - **Decided:** `deny_tool` rules in the policy file, matching the tool *name*
   exactly or by a trailing `*` prefix. A denied call is answered with a JSON-RPC
   error and never reaches the server; those records say `enforced` / `deny`.
-- **Not recorded:** prompts, model answers, tool results, resource contents.
+- **Not recorded:** model answers, tool results, resource contents, and any
+  prompt that does not pass through this process (for example one sent straight
+  from the agent to a model API).
 - **Not covered:** a call that does not go through this process; the same
   capability exposed under a different tool name; anything the server does on its
   own after the call arrives. Name filtering is a speed bump, not a capability

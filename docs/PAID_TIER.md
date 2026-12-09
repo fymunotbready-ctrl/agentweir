@@ -26,6 +26,7 @@ many people, and someone accountable for the record.
 | Machines / internal users | unlimited | unlimited | unlimited |
 | **Signed policy bundles** (`policy sign`, `policy verify`, `policy diff`) — one policy, every laptop, no server | – | yes | yes |
 | **Scheduled retention + export** (evidence kept for a contract period, exported on a schedule) | manual | yes | yes |
+| **Fleet report** (`fleet` over many bundles: which machine verified, which did not) | – | yes | yes |
 | **Shared approval inbox** — every human decision on one record, not per laptop | – | yes | yes |
 | **CI gate** (`gate LOG --policy P`, built 2026-12-08) — build fails when the log shows a host outside the approved set | – | yes | yes |
 | **SSO / OIDC** and per-team policy scoping | – | – | yes |
@@ -62,7 +63,8 @@ change was made.
 1. **Built** (2026-12-08): `policy keygen` / `policy sign` / `policy verify` /
    `policy diff` with Ed25519 keys, verified offline. Without this the Team tier
    had nothing in it.
-2. A retention/export command that produces an immutable bundle for a date range. **Built 2026-12-08/09**: `agentweir export` (alias of `evidence`) accepts `--from DATE --to DATE` and scopes the report to that range while the bundle still carries the full verified log; `agentweir retain LOG --before DATE [--out FILE] [--dry-run]` prunes records older than the cutoff and proves the trimmed log still verifies. A dry-run prints the kept and pruned sequence spans and writes nothing. What is not built is the scheduler that runs retention on a timer; the command is meant for cron or a CI job.
+2. A retention/export pack that produces an immutable bundle for a date range, on a schedule. **Built 2026-12-08/09**: `agentweir export` (alias of `evidence`) accepts `--from DATE --to DATE` and scopes the report to that range while the bundle still carries the full verified log; `agentweir retain LOG --before DATE [--out FILE] [--dry-run]` prunes records older than the cutoff and proves the trimmed log still verifies. A dry-run prints the kept and pruned sequence spans and writes nothing. The scheduler is `examples/retention/` (cron, systemd timer, CI job, all calling one script that dry-runs first), and `examples/delivery/` turns a log into the pack a buyer receives, with a blank invoice template.
+   - `agentweir fleet SOURCE... [--key FILE]` (built 2026-12-09) reads many logs and bundles and prints one row per machine: records, sequence span, chain head, checkpoint state, and a verdict. It never merges chains, and a signed checkpoint it cannot check is `UNPROVEN` (exit 3), not a pass. This is the "what happened across 40 laptops" answer; a machine that sent nothing has no row, and the report says so.
 3. An invoice (PDF) and a **bank wire** path. Card checkout is unavailable from
    Nepal, so do not design the funnel around Stripe.
 4. A one-line refund promise.

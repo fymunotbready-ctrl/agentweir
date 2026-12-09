@@ -1,0 +1,21 @@
+# /etc/systemd/system/agentweir-retain.service
+#
+# Install with:
+#   sudo cp agentweir-retain.service agentweir-retain.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now agentweir-retain.timer
+#
+# The script runs once per timer tick. It is a oneshot: systemd records the exit
+# code, and 'systemctl status' shows whether the last run failed.
+[Unit]
+Description=AgentWeir retention: trim the audit log to its window
+Documentation=file:///usr/share/doc/agentweir/examples/retention/README.md
+
+[Service]
+Type=oneshot
+Environment=AGENTWEIR_BIN=/usr/local/bin/agentweir
+Environment=AGENTWEIR_LOG=/var/log/agentweir/audit.jsonl
+Environment=AGENTWEIR_RETAIN_DAYS=400
+ExecStart=/usr/local/sbin/agentweir-retain.sh
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

@@ -451,6 +451,8 @@ static int usage() {
                 "                  retention/date-range export pack (immutable bundle)\n"
                 "  agentweir retain LOGFILE --before DATE [--out FILE] [--dry-run]\n"
                 "                  prune records older than DATE; the trimmed chain still verifies\n"
+               "  agentweir fleet SOURCE... [--key FILE] [--out report.html]\n"
+               "                  one row per log or evidence bundle: does each one verify?\n"
                "  agentweir selftest\n"
                "  agentweir version\n"
                "\n"
@@ -2922,6 +2924,284 @@ static bool write_zip_file(const std::string& path, const std::vector<ZipEntry>&
   return true;
 }
 
+// ---- fleet: many bundles, one report --------------------------------------
+//
+// One machine's bundle proves one machine. A team lead needs the other half of
+// the question: which machines reported, which did not, and whether each log
+// still verifies. `fleet` reads logs and evidence zips and prints one row per
+// source. It never merges records, because a merged chain would describe a
+// machine that does not exist and could hide a gap.
+
+static uint32_t get_u16(const std::string& s, size_t off) {
+  if (off + 2 > s.size()) return 0xFFFFFFFFu;
+  return static_cast<uint32_t>(static_cast<unsigned char>(s[off])) |
+         (static_cast<uint32_t>(static_cast<unsigned char>(s[off + 1])) << 8);
+}
+
+static uint32_t get_u32(const std::string& s, size_t off) {
+  if (off + 4 > s.size()) return 0xFFFFFFFFu;
+  return static_cast<uint32_t>(static_cast<unsigned char>(s[off])) |
+         (static_cast<uint32_t>(static_cast<unsigned char>(s[off + 1])) << 8) |
+         (static_cast<uint32_t>(static_cast<unsigned char>(s[off + 2])) << 16) |
+         (static_cast<uint32_t>(static_cast<unsigned char>(s[off + 3])) << 24);
+}
+
+// Reads a store-only zip, the kind `evidence --bundle` writes. A compressed
+// entry is an error, never a guess: the alternative is reporting a bundle that
+// this reader only half understood as intact.
+static bool read_zip_entries(const std::string& path, std::vector<ZipEntry>& out, std::string& err) {
+  const std::string z = read_file_bytes(path);
+  if (z.empty()) {
+    err = "cannot read " + path + " (empty or missing)";
+    return false;
+  }
+  size_t off = 0;
+  while (off + 4 <= z.size()) {
+    const uint32_t sig = get_u32(z, off);
+    if (sig == 0x02014b50u || sig == 0x06054b50u) break;  // central directory
+    if (sig != 0x04034b50u) {
+      err = "not a zip file (bad local header at byte " + std::to_string(off) + ")";
+      return false;
+    }
+    const uint32_t flags = get_u16(z, off + 6), method = get_u16(z, off + 8);
+    const uint32_t csize = get_u32(z, off + 18), usize = get_u32(z, off + 22);
+    const uint32_t nlen = get_u16(z, off + 26), xlen = get_u16(z, off + 28);
+    if (method != 0 || (flags & 8) != 0) {
+      err = "a bundle entry is compressed or uses a data descriptor; only stored entries are read";
+      return false;
+    }
+    if (csize != usize || csize == 0xFFFFFFFFu) {
+      err = "a bundle entry has an unsupported size (zip64 is not read)";
+      return false;
+    }
+    const size_t name_off = off + 30;
+    const size_t data_off = name_off + nlen + xlen;
+    if (name_off + nlen > z.size() || data_off + csize > z.size()) {
+      err = "a bundle entry is cut off";
+      return false;
+    }
+    out.push_back({z.substr(name_off, nlen), z.substr(data_off, csize)});
+    off = data_off + csize;
+  }
+  if (out.empty()) {
+    err = "no entries in " + path;
+    return false;
+  }
+  return true;
+}
+
+static bool name_ends_with(const std::string& s, const std::string& tail) {
+  return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
+}
+
+// audit.jsonl.3 is a rotated segment; audit.jsonl is the active file. The suffix
+// rule matches the writer's rotation naming.
+static bool name_is_rotated(const std::string& n) {
+  const size_t dot = n.rfind('.');
+  if (dot == std::string::npos || dot + 1 >= n.size()) return false;
+  for (size_t i = dot + 1; i < n.size(); ++i)
+    if (n[i] < '0' || n[i] > '9') return false;
+  return true;
+}
+
+struct FleetRow {
+  std::string name, err, head, checkpoint;
+  uint64_t count = 0, first = 0, last = 0;
+  bool ok = false;        // the chain verified
+  bool unproven = false;  // it verified, but the checkpoint could not be checked
+};
+
+static FleetRow fleet_row(const std::string& src, const std::string& key) {
+  FleetRow row;
+  row.name = path_base_name(src);
+  bool is_zip = false;
+  {
+    std::ifstream f(src, std::ios::binary);
+    char magic[4] = {0};
+    if (!f) {
+      row.err = "cannot read the file";
+      return row;
+    }
+    f.read(magic, 4);
+    is_zip = f.gcount() == 4 && std::string(magic, 4) == std::string("PK\x03\x04", 4);
+  }
+
+  std::string log, tmpdir, err;
+  std::vector<std::string> tmp_files;
+  if (is_zip) {
+    std::vector<ZipEntry> entries;
+    if (!read_zip_entries(src, entries, err)) {
+      row.err = err;
+      return row;
+    }
+    char tmpl[] = "/tmp/agentweir-fleet-XXXXXX";
+    char* d = mkdtemp(tmpl);
+    if (!d) {
+      row.err = "cannot make a temp directory";
+      return row;
+    }
+    tmpdir = d;
+    for (const auto& e : entries) {
+      const bool is_log = name_ends_with(e.name, ".jsonl");
+      const bool is_cp = name_ends_with(e.name, ".checkpoint");
+      if (!is_log && !is_cp) continue;
+      const std::string p = tmpdir + "/" + path_base_name(e.name);
+      std::ofstream f(p, std::ios::binary | std::ios::trunc);
+      f.write(e.data.data(), static_cast<std::streamsize>(e.data.size()));
+      tmp_files.push_back(p);
+      if (is_log && !name_is_rotated(path_base_name(e.name)) && log.empty()) log = p;
+    }
+    if (log.empty()) {
+      for (const auto& p : tmp_files) std::remove(p.c_str());
+      std::remove(tmpdir.c_str());
+      row.err = "no .jsonl log inside the bundle";
+      return row;
+    }
+  } else {
+    log = src;
+  }
+
+  uint64_t last_seq = 0;
+  std::string head;
+  row.ok = AuditLog::verify_locked(log, err, row.count, head, last_seq);
+  row.err = err;
+  row.head = head;
+  row.last = last_seq;
+  row.first = row.count > 0 && last_seq >= row.count ? last_seq - row.count + 1 : 0;
+
+  const std::string cp = log + ".checkpoint";
+  if (::access(cp.c_str(), F_OK) == 0) {
+    std::string cerr;
+    if (check_checkpoint(log, key, cerr)) {
+      row.checkpoint = "matches";
+    } else if (cerr.find("is signed") != std::string::npos) {
+      // Present and signed, but no key on this run: the one check that catches
+      // records cut off the end was not made. Unproven is not a pass.
+      row.checkpoint = "signed";
+      row.unproven = true;
+      row.err = "signed checkpoint not checked (pass --key FILE)";
+    } else {
+      // A checkpoint that no longer matches the log is a failure, not a note.
+      row.checkpoint = "MISMATCH";
+      row.ok = false;
+      row.err = cerr;
+    }
+  } else {
+    row.checkpoint = "none";
+  }
+
+  for (const auto& p : tmp_files) std::remove(p.c_str());
+  if (!tmpdir.empty()) std::remove(tmpdir.c_str());
+  return row;
+}
+
+static const char* const kFleetUsage =
+    "agentweir fleet SOURCE... [--key FILE] [--out report.html]";
+
+static int cmd_fleet(int argc, char** argv) {
+  std::vector<std::string> sources;
+  std::string out_path, key_path, key;
+  for (int i = 2; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+    else if (a == "--key" && i + 1 < argc) key_path = argv[++i];
+    else if (a.rfind("--", 0) == 0) {
+      std::cerr << "error: unknown option " << a << "\n";
+      return 2;
+    } else sources.push_back(a);
+  }
+  if (sources.empty()) {
+    std::cerr << "usage: " << kFleetUsage << "\n"
+                 "       SOURCE is a log file or an `evidence --bundle` zip\n";
+    return 2;
+  }
+
+  if (!key_path.empty()) {
+    std::string kerr;
+    key = read_key_file(key_path, kerr);
+    if (key.empty()) {
+      std::cerr << "error: " << kerr << "\n";
+      return 2;
+    }
+  }
+
+  std::vector<FleetRow> rows;
+  for (const auto& s : sources) rows.push_back(fleet_row(s, key));
+
+  size_t ok_count = 0, bad_count = 0, open_count = 0, no_cp = 0, mismatch = 0;
+  uint64_t total = 0;
+  for (const auto& r : rows) {
+    if (r.unproven) ++open_count;
+    else if (r.ok) ++ok_count;
+    else ++bad_count;
+    total += r.count;
+    if (r.checkpoint == "none") ++no_cp;
+    if (r.checkpoint == "MISMATCH") ++mismatch;
+  }
+
+  std::printf("fleet: %zu source(s)\n\n", rows.size());
+  std::printf("%-26s %8s %12s %12s %-14s %s\n", "source", "records", "seq", "head", "checkpoint", "verdict");
+  for (const auto& r : rows) {
+    const std::string seq = r.count ? std::to_string(r.first) + ".." + std::to_string(r.last) : "-";
+    const std::string head = r.head.size() >= 12 ? r.head.substr(0, 12) : r.head;
+    const char* verdict = r.unproven ? "UNPROVEN" : (r.ok ? "OK" : "FAILED");
+    std::printf("%-26s %8llu %12s %12s %-14s %s\n", r.name.c_str(),
+                static_cast<unsigned long long>(r.count), seq.c_str(), head.c_str(),
+                r.checkpoint.c_str(), verdict);
+  }
+  std::printf("\ntotals: %zu OK, %zu FAILED, %zu UNPROVEN, %llu records; %zu source(s) with no checkpoint, %zu with a mismatched one\n",
+              ok_count, bad_count, open_count, static_cast<unsigned long long>(total), no_cp, mismatch);
+  for (const auto& r : rows)
+    if (!r.ok || r.unproven) std::printf("  %s: %s\n", r.name.c_str(), r.err.c_str());
+  std::cout << "\nnote: a row says one source verified. It does not say the fleet is complete:\n"
+               "      a machine that sent no bundle has no row, and a source with no checkpoint\n"
+               "      could have had records removed from its end (see `checkpoint`).\n";
+
+  if (!out_path.empty()) {
+    std::string h = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>AgentWeir fleet report</title>\n"
+                    "<style>body{font-family:system-ui,sans-serif;margin:2rem;} table{border-collapse:collapse;}"
+                    "th,td{border:1px solid #ccc;padding:.3rem .6rem;text-align:left;} .ok{color:#137333;}"
+                    ".bad{background:#fce8e6;color:#c5221f;}</style></head><body>\n";
+    h += "<h1>Fleet report</h1>\n<p>" + std::to_string(rows.size()) + " source(s), " +
+         std::to_string(rows.size() - bad_count) + " verified, " + std::to_string(bad_count) +
+         " failed, " + std::to_string(total) + " records in total. Built " + iso_now() + ".</p>\n";
+    h += "<table><tr><th>Source</th><th>Records</th><th>Sequence</th><th>Chain head</th>"
+         "<th>Checkpoint</th><th>Verdict</th></tr>\n";
+    for (const auto& r : rows) {
+      const std::string seq = r.count ? std::to_string(r.first) + ".." + std::to_string(r.last) : "-";
+      const std::string verdict = r.unproven ? "<td class=\"bad\">UNPROVEN"
+                                             : (r.ok ? "<td class=\"ok\">OK"
+                                                     : "<td class=\"bad\">FAILED");
+      h += "<tr><td>" + html_escape(r.name) + "</td><td>" + std::to_string(r.count) +
+           "</td><td>" + seq + "</td><td>" + r.head.substr(0, 16) + "</td><td>" +
+           html_escape(r.checkpoint) + "</td>" + verdict + "</td></tr>\n";
+    }
+    h += "</table>\n";
+    if (bad_count) {
+      h += "<h2>Failures</h2><ul>\n";
+      for (const auto& r : rows)
+        if (!r.ok) h += "<li><strong>" + html_escape(r.name) + "</strong>: " + html_escape(r.err) + "</li>\n";
+      h += "</ul>\n";
+    }
+    h += "<h2>What this report does and does not show</h2>\n"
+         "<p>Each row is one machine's evidence, checked on its own. This report does not merge\n"
+         "logs, so it cannot show a chain across machines. A machine that sent no evidence has no\n"
+         "row: the report shows which sources verified, not which machines exist. A source with no\n"
+         "checkpoint could have had records cut off its end; a signed checkpoint that was not\n"
+         "checked with --key is shown as UNPROVEN, never as a pass. HTTPS content is not inspected, and\n"
+         "`deny_tool` matches tool names. No independent review has been done.</p>\n</body></html>\n";
+    std::ofstream f(out_path, std::ios::trunc);
+    f << h;
+    if (!f) {
+      std::cerr << "error: cannot write " << out_path << "\n";
+      return 2;
+    }
+    std::cout << "wrote " << out_path << "\n";
+  }
+
+  return (bad_count == 0 && open_count == 0) ? 0 : 3;
+}
+
 static std::string bundle_readme(uint64_t count, const std::string& head, const std::string& log_name,
                                  bool has_checkpoint, bool checkpoint_signed, bool has_report) {
   std::string r;
@@ -3993,6 +4273,7 @@ int main(int argc, char** argv) {
     if (cmd == "timeline") return cmd_timeline(argc, argv);
     if (cmd == "evidence" || cmd == "export") return cmd_evidence(argc, argv);
     if (cmd == "retain") return cmd_retain(argc, argv);
+    if (cmd == "fleet") return cmd_fleet(argc, argv);
     if (cmd == "policy") return cmd_policy(argc, argv);
     if (cmd == "wrap") return cmd_wrap(argc, argv);
     if (cmd == "suggest") return argc == 3 ? cmd_suggest(argv[2]) : usage();

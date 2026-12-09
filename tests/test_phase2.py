@@ -157,6 +157,53 @@ check("mcp.start and mcp.exit bracket the session",
 check("the MCP session log verifies", run("verify", log).returncode == 0)
 check("independent Python re-verification agrees", independent_verify(log)[0], independent_verify(log)[1])
 
+# 1b. prompts: the sampling text and the prompt template request are recorded
+KEY = "sk-proj-" + "Z9y8X7w6V5u4T3s2R1q0" * 2
+SAMPLING = os.path.join(TMP, "mcp_sampling.py")
+with open(SAMPLING, "w") as f:
+    f.write('''
+import json, sys
+key = "KEY"
+msg = {"jsonrpc": "2.0", "id": 900, "method": "sampling/createMessage",
+       "params": {"model": "demo-model", "messages": [
+           {"role": "user", "content": {"type": "text", "text": "Summarise ticket 42. Key: " + key}}]}}
+sys.stdout.write(json.dumps(msg) + "\\n")
+sys.stdout.flush()
+for line in sys.stdin:
+    pass
+'''.replace("KEY", KEY))
+
+log = os.path.join(TMP, "mcp_prompt.jsonl")
+p = subprocess.Popen([BIN, "mcp-proxy", "--log", log, "--policy", TOOL_POLICY, "--",
+                      sys.executable, SAMPLING], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                     stderr=subprocess.PIPE, text=True, env=ENV)
+out, err = p.communicate("\n".join([
+    rpc(30, "prompts/get", {"name": "ticket-summary", "arguments": {"id": "42"}}),
+    rpc(31, "initialize", {"protocolVersion": "2024-11-05"}),
+]) + "\n", timeout=60)
+recs = lines(log)
+samples = [r for r in recs if r["type"] == "prompt.text"]
+requests = [r for r in recs if r["type"] == "prompt.request"]
+served_out = [json.loads(x) for x in out.splitlines() if x.strip()]
+want = "Summarise ticket 42. Key: " + KEY
+check("a sampling request is recorded as prompt.text", len(samples) == 1, str(recs))
+check("the sampling record hashes the exact prompt text",
+      samples and samples[0]["data"]["text_sha256"] == hashlib.sha256(want.encode()).hexdigest() and
+      samples[0]["data"]["text_bytes"] == len(want), json.dumps(samples[0]["data"]) if samples else "")
+check("the sampling record names the model and counts the messages",
+      samples and samples[0]["data"]["model"] == "demo-model" and samples[0]["data"]["messages"] == 1,
+      json.dumps(samples[0]["data"]) if samples else "")
+check("a secret inside a sampling prompt is redacted before it is stored",
+      samples and KEY not in json.dumps(samples[0]) and "[REDACTED:" in samples[0]["data"]["text"],
+      json.dumps(samples[0]) if samples else "")
+check("the sampling request still reaches the client",
+      any(m.get("method") == "sampling/createMessage" for m in served_out), out[:300])
+check("a prompts/get request is recorded with its argument hash",
+      len(requests) == 1 and requests[0]["data"]["prompt"] == "ticket-summary" and
+      requests[0]["data"]["args_sha256"] == hashlib.sha256(
+          json.dumps({"id": "42"}, separators=(",", ":")).encode()).hexdigest(), str(requests))
+check("the prompt-bearing log verifies", run("verify", log).returncode == 0)
+
 # 2. deny_tool: asked-for tool never reaches the server
 log = os.path.join(TMP, "mcp_deny.jsonl")
 recv = os.path.join(TMP, "received2.log")

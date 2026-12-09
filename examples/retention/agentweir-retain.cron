@@ -1,0 +1,8 @@
+# Retention, daily at 03:17, with cron.
+#
+#   crontab -e
+#
+# Adjust the two paths. Output goes to syslog; read it with
+# 'journalctl -t agentweir-retain' on systemd hosts, or the local mail.
+# A trailing backslash-free line is required by cron, so keep it on one line.
+17 3 * * * AGENTWEIR_BIN=/usr/local/bin/agentweir AGENTWEIR_LOG=/var/log/agentweir/audit.jsonl AGENTWEIR_RETAIN_DAYS=400 /usr/local/sbin/agentweir-retain.sh >> /var/log/agentweir/retain.log 2>&1

@@ -1,0 +1,14 @@
+# /etc/systemd/system/agentweir-retain.timer
+#
+# Daily at 03:17 and again 20 minutes after boot, so a laptop that was off at
+# 03:17 still gets a run. Persistent=true makes up a missed run.
+[Unit]
+Description=Daily AgentWeir retention run
+
+[Timer]
+OnCalendar=*-*-* 03:17:00
+RandomizedDelaySec=600
+Persistent=true
+
+[Install]
+WantedBy=timers.target

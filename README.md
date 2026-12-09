@@ -136,6 +136,7 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `evidence LOGFILE [--out HTML] [--bundle ZIP] [--from DATE] [--to DATE]` | Report of the log, and/or a zip with the log, checkpoint and a standalone `verify.py`; `--from`/`--to` scope the report to a date range (retention/export pack) |
 | `export LOGFILE [--from DATE] [--to DATE] [--out HTML] [--bundle ZIP]` | Alias for `evidence` with a date range: produce an immutable bundle for a retention period |
 | `retain LOGFILE --before DATE [--out FILE] [--dry-run]` | Prunes records older than DATE into a new log; a dry-run prints the plan and writes nothing. The retained chain still verifies from its first record |
+| `fleet SOURCE... [--key FILE] [--out HTML]` | One row per log or evidence bundle: records, sequence span, chain head, checkpoint state and verdict. Never merges chains. Exit 3 if any source fails or is unproven |
 | `gate LOGFILE --policy FILE\|BUNDLE [--pub KEYFILE] [--require-signed] [--summary FILE]` | CI check: exit 0 only if the log verifies and matches the policy; a signed bundle is verified first, and `--require-signed` refuses a plain file. Findings are printed, and appended as markdown with `--summary` |
 | `timeline LOGFILE [--json] [--session ID]` | One ordered view of the log per session, with the causal edges the records support; `--json` follows [`docs/timeline.schema.json`](docs/timeline.schema.json) |
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block, plus a summary of proc/file/tool events |
@@ -396,13 +397,13 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-627 checks, and which detector each kind of test ran under is listed below rather
+669 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
-checkpoints with and without a key, redaction, hostile input), 86 Phase 2 checks
-(MCP relay and `deny_tool`, malformed and oversized MCP messages, invalid UTF-8,
-secrets in tool arguments, command and file capture, symlinks and hostile
+checkpoints with and without a key, redaction, hostile input), 93 Phase 2 checks (MCP relay and `deny_tool`, malformed and oversized MCP messages, invalid UTF-8,
+secrets in tool arguments, a sampling prompt recorded as a hash and a redacted
+preview, a prompt template request, command and file capture, symlinks and hostile
 filenames, emit validation, 20 concurrent emitters on one chain, both SDKs, and
 the end-to-end demo), 48 Phase 3 checks (kernel confinement: direct
 connections to the host's loopback and to the public internet failing in the
@@ -432,7 +433,11 @@ unproven, a bundle edited after signing naming `sha256`, the wrong `--pub`,
 validated against the published schema, the golden document matched byte for
 byte, two runs and a second locale and timezone agreeing byte for byte, both
 edge kinds and their sort order, no edge across sessions, no step edge before a
-tool call, `--session`, and exit 3 on an edited log with nothing on stdout), and
+tool call, `--session`, and exit 3 on an edited log with nothing on stdout), 35
+fleet checks (three sources in one report, a bundle read and verified on its own,
+a signed checkpoint checked with the key and reported unproven without it, a
+tampered log, a truncated log against its checkpoint, a missing file, and a
+retained log as a source), and
 68 init-template checks (every `init` preset and template file parses as written
 and again with every `# key = value` example line uncommented, no plural
 `deny_methods` and no comma-separated `deny_*` list, the presets name themselves
@@ -443,7 +448,7 @@ independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, init templates, gate, timeline (627 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, init templates, gate, timeline, fleet (669 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 
@@ -459,6 +464,8 @@ runs `make test` on Linux and macOS and `make confine-tsan` on Linux on every
 push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) and macOS confinement have not been tested.
 
 ## Also included
+`examples/delivery/deliver.sh LOG OUTDIR` builds the pack you send to a buyer: report, bundle, host table, timeline, supervisor scan, a README that prints the limits, and a blank invoice template. `examples/retention/` runs `retain` on a timer (cron, systemd, or CI), always dry-running first. `examples/questionnaire/` is a regulated workflow demo: an agent that fills a security questionnaire, three allowed calls that pass `gate`, and one `export_database` call that does not.
+
 `tools/agent_scan.py` is a read-only scanner that flags risky settings in AI agent and MCP config files (hardcoded secrets, whole-disk access, unpinned packages). It is a single standard-library Python file: `python3 tools/agent_scan.py`.
 
 ### AgentTrace (replay, evals, regression, CI)

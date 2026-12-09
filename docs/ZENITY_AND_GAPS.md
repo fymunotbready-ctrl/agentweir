@@ -189,7 +189,7 @@ records), usable as a CI step.
 
 "Much better" is only credible if it is countable. Targets for v0.4:
 
-- Test count above 300 (currently 627), with the same ASan/UBSan + TSan matrix.
+- Test count above 300 (currently 669), with the same ASan/UBSan + TSan matrix.
 - **Zero** outbound connections from the tool: a test that runs the whole suite
   under a network namespace with no route out, and a check in CI that the binary
   contains no HTTP client symbols.

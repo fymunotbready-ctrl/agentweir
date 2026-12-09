@@ -8,9 +8,12 @@
 // tool calls become visible without instrumenting either side.
 //
 // What it records: every tools/call (tool name, canonical argument hash, a
-// redacted argument preview) and every resources/read (URI). What it does not
-// record: model text, prompts, tool results and anything else, so the log stays
-// an index of actions rather than a copy of the conversation.
+// redacted argument preview), every resources/read (URI), every prompts/get
+// request (template name and argument hash), and the text of an MCP sampling
+// request (the prompt a server asks a model to read), hashed and shown as a
+// redacted preview. What it does not record: model answers, tool results, or
+// whole conversations, so the log stays an index of actions and prompts, not a
+// copy of the transcript.
 //
 // What it enforces: deny_tool rules on the *name* of the tool. A server that
 // exposes the same capability under another name is not covered, and the proxy
@@ -120,6 +123,71 @@ inline Event make_event(const McpConfig& cfg, const char* type, const char* deci
   e.agent = cfg.agent;
   e.data = data;
   return e;
+}
+
+// Fields shared by the prompt records: a hash of the exact text (so two records
+// can be tied together), its size, and a redacted preview. The hash is of the
+// unredacted text, so a reader can compare two records without the text being
+// on disk; the preview is what a human reads.
+inline std::string text_fields(const std::string& text, size_t preview) {
+  return "\"text_sha256\":\"" + Sha256::of(text) + "\",\"text_bytes\":" +
+         std::to_string(text.size()) + ",\"text\":" + jstr(text, preview);
+}
+
+// Records a prompts/get request: which template was asked for, and a hash of
+// the arguments. The template body comes back to the client, not through us.
+inline bool handle_prompt_get(const McpConfig& cfg, const Json& msg, const Json& params) {
+  const std::string* name = params.str_field("name");
+  if (!name || name->empty()) return true;
+  const Json* args = params.get("arguments");
+  const std::string canonical = args ? args->dump() : std::string();
+  std::string data = "{\"prompt\":" + jstr(*name, 128) +
+                     ",\"args_sha256\":\"" + Sha256::of(canonical) + "\"";
+  if (!canonical.empty()) data += ",\"args\":" + jstr(canonical, 200);
+  if (const Json* id = msg.get("id")) data += ",\"rpc\":" + id->dump();
+  data += "}";
+  cfg.record(make_event(cfg, "prompt.request", "observed", "observed",
+                        "MCP prompt template requested", "", data));
+  return true;
+}
+
+// Looks at one server-to-client message. Only a sampling request carries text a
+// model will read, so only that is recorded; everything else is left alone. The
+// message is always relayed unchanged, whatever this does.
+inline void handle_server_message(const McpConfig& cfg, const std::string& line) {
+  Json msg;
+  std::string err;
+  if (!json_parse(line, msg, err, cfg.max_line)) return;
+  if (msg.type != Json::Obj) return;
+  const std::string* method = msg.str_field("method");
+  if (!method || *method != "sampling/createMessage") return;
+  const Json* params = msg.get("params");
+  if (!params) return;
+  std::string text;
+  size_t messages = 0;
+  if (const Json* list = params->get("messages"); list && list->type == Json::Arr) {
+    for (const Json& m : list->items) {
+      ++messages;
+      const Json* content = m.get("content");
+      if (!content) continue;
+      const std::string* part = nullptr;
+      if (content->type == Json::Str) part = &content->str;
+      else part = content->str_field("text");
+      if (!part) continue;
+      if (!text.empty()) text += "\n";
+      text += *part;
+    }
+  }
+  std::string data = "{";
+  if (const std::string* model = params->str_field("model"))
+    data += "\"model\":" + jstr(*model, 64) + ",";
+  data += "\"messages\":" + std::to_string(messages) + "," + text_fields(text, 300) + "}";
+  try {
+    cfg.record(make_event(cfg, "prompt.text", "observed", "observed",
+                          "sampling request: the text a server asked the model to read", "", data));
+  } catch (const std::exception& ex) {
+    std::fprintf(stderr, "agentweir: could not record a sampling request: %s\n", ex.what());
+  }
 }
 
 // Decides one tools/call. Returns false when the call must not be forwarded.
@@ -240,9 +308,10 @@ inline bool process_client_line(const McpConfig& cfg, const std::string& line,
     return handle_tool_call(cfg, msg, params ? *params : Json(), out_mu);
   if (*method == "resources/read" && params)
     return handle_resource_read(cfg, msg, *params);
+  if (*method == "prompts/get" && params) return handle_prompt_get(cfg, msg, *params);
 
-  // Other requests (initialize, tools/list, prompts/get, ...) are relayed
-  // without a record: logging every handshake would bury the actions.
+  // Other requests (initialize, tools/list, ...) are relayed without a record:
+  // logging every handshake would bury the actions.
   return true;
 }
 
@@ -303,10 +372,33 @@ inline int mcp_proxy(const std::vector<std::string>& argv, const McpConfig& cfg)
   std::atomic<bool> server_closed{false};
   std::thread pump([&] {
     char buf[65536];
+    std::string seen;      // observation buffer, separate from the relay
+    bool seen_drop = false;
     for (;;) {
       const ssize_t n = ::read(from_child[0], buf, sizeof buf);
       if (n < 0 && errno == EINTR) continue;
       if (n <= 0) break;
+      // Record sampling prompts without changing a byte of the relay: the read
+      // bytes are forwarded as they arrived, and this buffer only observes.
+      seen.append(buf, static_cast<size_t>(n));
+      size_t start = 0;
+      for (;;) {
+        const size_t nl = seen.find('\n', start);
+        if (nl == std::string::npos) break;
+        if (seen_drop) {
+          seen_drop = false;
+        } else if (nl - start <= cfg.max_line) {
+          std::string line = seen.substr(start, nl - start);
+          if (!line.empty() && line.back() == '\r') line.pop_back();
+          if (!line.empty()) handle_server_message(cfg, line);
+        }
+        start = nl + 1;
+      }
+      seen.erase(0, start);
+      if (seen.size() > cfg.max_line) {
+        seen.clear();
+        seen_drop = true;
+      }
       std::lock_guard<std::mutex> lk(out_mu);
       if (!write_all(1, std::string(buf, static_cast<size_t>(n)))) break;
     }
