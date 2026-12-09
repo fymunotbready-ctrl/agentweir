@@ -62,7 +62,7 @@ change was made.
 1. **Built** (2026-12-08): `policy keygen` / `policy sign` / `policy verify` /
    `policy diff` with Ed25519 keys, verified offline. Without this the Team tier
    had nothing in it.
-2. A retention/export command that produces an immutable bundle for a date range. **Started 2026-12-08**: `agentweir export` (alias of `evidence`) now accepts `--from DATE --to DATE` and scopes the report to that range while the bundle still carries the full verified log. Full retention (trimming/pruning) is not yet implemented.
+2. A retention/export command that produces an immutable bundle for a date range. **Built 2026-12-08/09**: `agentweir export` (alias of `evidence`) accepts `--from DATE --to DATE` and scopes the report to that range while the bundle still carries the full verified log; `agentweir retain LOG --before DATE [--out FILE] [--dry-run]` prunes records older than the cutoff and proves the trimmed log still verifies. A dry-run prints the kept and pruned sequence spans and writes nothing. What is not built is the scheduler that runs retention on a timer; the command is meant for cron or a CI job.
 3. An invoice (PDF) and a **bank wire** path. Card checkout is unavailable from
    Nepal, so do not design the funnel around Stripe.
 4. A one-line refund promise.

@@ -135,6 +135,7 @@ The one-time steps to publish the tap, and the automatic update on later tags, a
 | `emit --log FILE` | Appends the agent's own event (JSON on stdin); the SDKs wrap this |
 | `evidence LOGFILE [--out HTML] [--bundle ZIP] [--from DATE] [--to DATE]` | Report of the log, and/or a zip with the log, checkpoint and a standalone `verify.py`; `--from`/`--to` scope the report to a date range (retention/export pack) |
 | `export LOGFILE [--from DATE] [--to DATE] [--out HTML] [--bundle ZIP]` | Alias for `evidence` with a date range: produce an immutable bundle for a retention period |
+| `retain LOGFILE --before DATE [--out FILE] [--dry-run]` | Prunes records older than DATE into a new log; a dry-run prints the plan and writes nothing. The retained chain still verifies from its first record |
 | `gate LOGFILE --policy FILE\|BUNDLE [--pub KEYFILE] [--require-signed] [--summary FILE]` | CI check: exit 0 only if the log verifies and matches the policy; a signed bundle is verified first, and `--require-signed` refuses a plain file. Findings are printed, and appended as markdown with `--summary` |
 | `timeline LOGFILE [--json] [--session ID]` | One ordered view of the log per session, with the causal edges the records support; `--json` follows [`docs/timeline.schema.json`](docs/timeline.schema.json) |
 | `report LOGFILE` | Hosts contacted: allowed, blocked, would-block, plus a summary of proc/file/tool events |
@@ -395,7 +396,7 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-598 checks, and which detector each kind of test ran under is listed below rather
+627 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
@@ -407,12 +408,16 @@ the end-to-end demo), 48 Phase 3 checks (kernel confinement: direct
 connections to the host's loopback and to the public internet failing in the
 kernel, proxied traffic and policy still working from inside the namespace, 20
 concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and
-consecutive runs on one chain) and 76 evidence/export checks (the shipped
+consecutive runs on one chain) and 105 evidence/export checks (the shipped
 `verify.py` run on its own against an extracted bundle: tamper, truncation, no
 checkpoint, signed checkpoint with and without the key, rotated segments, and
 agreement with `agentweir verify` on the count and chain head; plus `export`
 `--from`/`--to` scoping, inclusive bounds, full-timestamp bounds, an empty range,
-and the bundle still carrying the whole log) 49
+and the bundle still carrying the whole log; plus `retain`: a dry-run that writes
+nothing, a cutoff that prunes the oldest records, the retained head anchoring on
+the pruned record, the pruned chain passing `verify` and the shipped `verify.py`,
+an exact full-timestamp cutoff, a cutoff that keeps everything, one that leaves
+nothing being refused, and a tampered source being refused) 49
 policy-bundle checks (key generation and the RFC 8032 Ed25519 vectors, signing,
 a bundle edited after signing failing and naming the field, an unsigned bundle
 exiting 3 as unproven,
@@ -438,7 +443,7 @@ independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, init templates, gate, timeline (598 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, init templates, gate, timeline (627 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 

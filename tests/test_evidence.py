@@ -5,6 +5,7 @@ The point of the bundle is that somebody without agentweir can check the log,
 so these tests do exactly that: extract the archive and run only `python3`.
 """
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -225,6 +226,94 @@ def main():
     r = verify_in(exp_dir, base)
     check("the export bundle still carries the whole verified log",
           count_from(r.stdout, "UNVERIFIABLE:") == total, r.stdout + r.stderr)
+
+    # --- retention: prune the oldest records, dry-run first ---------------
+    cutoff = "2026-12-02"
+    dry_path = os.path.join(d, "retained.jsonl")
+    dry = run([BIN, "retain", dated, "--before", cutoff, "--out", dry_path, "--dry-run"])
+    dryout = dry.stdout + dry.stderr
+    check("retention dry-run exits 0", dry.returncode == 0, dryout)
+    check("dry-run reports what it would keep", "keep:     4 records (seq 2..5)" in dryout, dryout)
+    check("dry-run reports what it would prune", "prune:    1 record (seq 1..1)" in dryout, dryout)
+    check("dry-run says nothing was written", "dry run: nothing written" in dryout, dryout)
+    check("dry-run creates no file", not os.path.exists(dry_path))
+    check("dry-run leaves the source log alone",
+          len([l for l in open(dated).read().splitlines() if l]) == total)
+    r = run([BIN, "retain", dated, "--before", cutoff])
+    check("a write without --out is refused", r.returncode == 2 and "--out" in r.stderr,
+          f"exit {r.returncode}: {r.stderr}")
+
+    retained = os.path.join(d, "retained.jsonl")
+    r = run([BIN, "retain", dated, "--before", cutoff, "--out", retained])
+    rout = r.stdout + r.stderr
+    check("retain exits 0", r.returncode == 0, rout)
+    check("retain writes the trimmed log", os.path.exists(retained), rout)
+    rlines = [l for l in open(retained).read().splitlines() if l] if os.path.exists(retained) else []
+    check("retain keeps only the window", len(rlines) == 4, str(len(rlines)))
+    check("retain drops the old record", "dec-one.example" not in "\n".join(rlines))
+    check("retain keeps the in-window records",
+          "dec-two.example" in "\n".join(rlines) and "dec-three.example" in "\n".join(rlines))
+    check("retain keeps the original sequence numbers",
+          bool(rlines) and json.loads(rlines[0])["seq"] == 2 and json.loads(rlines[-1])["seq"] == 5,
+          str([json.loads(l)["seq"] for l in rlines]))
+    orig_head = json.loads(open(dated).read().splitlines()[0])
+    check("the retained head anchors on the pruned record",
+          bool(rlines) and json.loads(rlines[0])["prev"] == orig_head["hash"],
+          (rlines[0] if rlines else ""))
+    check("the source log is unchanged",
+          len([l for l in open(dated).read().splitlines() if l]) == total)
+    check("the plan names the kept and pruned spans",
+          "seq 2..5" in rout and "seq 1..1" in rout, rout)
+
+    r = run([BIN, "verify", retained])
+    check("the retained chain verifies", r.returncode == 0, r.stdout + r.stderr)
+    check("the retained chain reports 4 records", "OK: 4 records" in r.stdout, r.stdout)
+
+    ret_zip = os.path.join(d, "retained.zip")
+    r = run([BIN, "evidence", retained, "--bundle", ret_zip])
+    check("a bundle can be made from the retained log", r.returncode == 0, r.stderr)
+    ret_dir = os.path.join(d, "retainedout")
+    if os.path.exists(ret_zip):
+        extract(ret_zip, ret_dir)
+    r = verify_in(ret_dir, "retained.jsonl")
+    check("the shipped verifier reads the pruned chain",
+          count_from(r.stdout, "UNVERIFIABLE:") == 4, r.stdout + r.stderr)
+    check("the pruned chain is reported as self-consistent",
+          "chain is self-consistent" in r.stdout, r.stdout)
+
+    whole = os.path.join(d, "whole.jsonl")
+    r = run([BIN, "retain", dated, "--before", "2026-12-01", "--out", whole])
+    check("a cutoff before every record prunes nothing",
+          "prune:    none" in (r.stdout + r.stderr), r.stdout + r.stderr)
+    check("a cutoff before every record keeps all records",
+          os.path.exists(whole) and len([l for l in open(whole).read().splitlines() if l]) == total)
+
+    ts_ret = os.path.join(d, "ts-retained.jsonl")
+    r = run([BIN, "retain", dated, "--before", "2026-12-02T00:00:01Z", "--out", ts_ret])
+    check("a full-timestamp cutoff is exact",
+          os.path.exists(ts_ret) and len([l for l in open(ts_ret).read().splitlines() if l]) == 3,
+          r.stdout + r.stderr)
+
+    empty_ret = os.path.join(d, "empty-retain.jsonl")
+    r = run([BIN, "retain", dated, "--before", "2027-01-01", "--out", empty_ret])
+    check("a cutoff past the end is refused",
+          r.returncode != 0 and not os.path.exists(empty_ret),
+          f"exit {r.returncode}: {r.stdout}{r.stderr}")
+    check("the refusal says why", "leaves no records" in (r.stdout + r.stderr), r.stderr)
+
+    r = run([BIN, "retain", dated, "--before", cutoff, "--out", dated])
+    check("retention refuses to overwrite the source log", r.returncode == 2, r.stderr)
+    check("the source log still verifies after the refusal",
+          run([BIN, "verify", dated]).returncode == 0)
+
+    bad_ret_src = os.path.join(d, "bad-ret-src.jsonl")
+    open(bad_ret_src, "wb").write(
+        open(dated, "rb").read().replace(b"dec-two.example", b"dec-twoXexample", 1))
+    bad_ret_out = os.path.join(d, "bad-ret.jsonl")
+    r = run([BIN, "retain", bad_ret_src, "--before", cutoff, "--out", bad_ret_out])
+    check("retention refuses a tampered log",
+          r.returncode == 1 and not os.path.exists(bad_ret_out),
+          f"exit {r.returncode}: {r.stdout}{r.stderr}")
 
     # --- bundle without a checkpoint --------------------------------------
     bundle = os.path.join(d, "bundle.zip")

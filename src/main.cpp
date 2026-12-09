@@ -447,8 +447,10 @@ static int usage() {
                "  agentweir demo                      bundled harmless demo agent\n"
                "  agentweir audit LOGFILE             readable audit log + chain check\n"
                "  agentweir evidence LOGFILE --out report.html [--bundle FILE.zip]\n"
-               "  agentweir export LOGFILE --from DATE --to DATE [--out report.html] [--bundle FILE.zip]\n"
-               "                  retention/date-range export pack (immutable bundle)\n"
+                               "  agentweir export LOGFILE --from DATE --to DATE [--out report.html] [--bundle FILE.zip]\n"
+                "                  retention/date-range export pack (immutable bundle)\n"
+                "  agentweir retain LOGFILE --before DATE [--out FILE] [--dry-run]\n"
+                "                  prune records older than DATE; the trimmed chain still verifies\n"
                "  agentweir selftest\n"
                "  agentweir version\n"
                "\n"
@@ -3759,6 +3761,111 @@ static int cmd_evidence(int argc, char** argv) {
   return 0;
 }
 
+// Retention: keep only the records at or after a cutoff. Pruning the oldest
+// records leaves a shorter chain whose first record anchors it (its own hash is
+// checked, its `prev` names a record that is gone), so the retained log still
+// verifies. Cutting the oldest records is undetectable without a checkpoint
+// held outside the directory, so the command says so.
+static int cmd_retain(int argc, char** argv) {
+  std::string log_path, out_path, before;
+  bool dry = false;
+  for (int i = 2; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--before" && i + 1 < argc) before = argv[++i];
+    else if (a == "--out" && i + 1 < argc) out_path = argv[++i];
+    else if (a == "--dry-run") dry = true;
+    else if (log_path.empty() && a.rfind("--", 0) != 0) log_path = a;
+    else { std::cerr << "error: unknown option " << a << "\n"; return 2; }
+  }
+  if (log_path.empty() || before.empty()) {
+    std::cerr << "usage: agentweir retain LOGFILE --before DATE [--out FILE] [--dry-run]\n";
+    return 2;
+  }
+  if (!dry && out_path.empty()) {
+    std::cerr << "error: --out FILE is required unless --dry-run is given\n";
+    return 2;
+  }
+  if (!out_path.empty())
+    for (const auto& seg : AuditLog::segments(log_path))
+      if (seg == out_path) {
+        std::cerr << "error: --out must be a new file, not the log or one of its rotated "
+                     "segments (the source log is left untouched)\n";
+        return 2;
+      }
+
+  std::vector<std::string> lines;
+  if (!load_verified(log_path, lines)) return 1;
+
+  // The window keeps a suffix of the chain, so the retained file is still one
+  // unbroken run of records. Day bounds (10 chars or fewer) compare as days;
+  // longer bounds compare as full timestamps. Both are inclusive.
+  size_t first_keep = lines.size();
+  for (size_t i = 0; i < lines.size(); ++i) {
+    const std::string ts = field_str(lines[i], "ts");
+    bool in_window = ts.empty();
+    if (!in_window) {
+      std::string bound = before.size() >= 10 ? before.substr(0, 10) : before;
+      in_window = before.size() <= 10 ? (ts.size() >= 10 ? ts.substr(0, 10) : ts) >= bound
+                                      : ts >= before;
+    }
+    if (in_window) { first_keep = i; break; }
+  }
+
+  const uint64_t first_seq = field_num(lines.empty() ? "" : lines.front(), "seq");
+  const uint64_t last_seq = field_num(lines.empty() ? "" : lines.back(), "seq");
+  const size_t kept = lines.size() - first_keep;
+  const size_t pruned = first_keep;
+
+  std::cout << "retention plan for " << log_path << "\n";
+  std::cout << "  log:      " << lines.size() << " records (seq " << first_seq << ".." << last_seq
+            << ") across " << AuditLog::segments(log_path).size() << " file(s)\n";
+  std::cout << "  cutoff:   keep records at or after " << before << "\n";
+
+  if (kept == 0) {
+    std::cerr << "error: the cutoff " << before << " leaves no records; refusing to write an "
+                 "empty log\n";
+    return 1;
+  }
+
+  const uint64_t keep_from = field_num(lines[first_keep], "seq");
+  const uint64_t prune_to = pruned > 0 ? field_num(lines[first_keep - 1], "seq") : first_seq;
+  std::cout << "  keep:     " << kept << (kept == 1 ? " record" : " records") << " (seq "
+            << keep_from << ".." << last_seq << ")\n";
+  if (pruned == 0) {
+    std::cout << "  prune:    none (every record is inside the window)\n";
+  } else {
+    std::cout << "  prune:    " << pruned << (pruned == 1 ? " record" : " records") << " (seq "
+              << first_seq << ".." << prune_to << ")\n";
+    std::cout << "  anchor:   the retained log starts at seq " << keep_from
+              << "; its prev names the pruned record, so the chain verifies from there\n";
+    std::cout << "  note:     pruning the oldest records is not detectable without a checkpoint "
+                 "held outside this directory\n";
+  }
+
+  if (dry) {
+    std::cout << "dry run: nothing written (add --out FILE to write the retained log)\n";
+    return 0;
+  }
+
+  std::ofstream f(out_path, std::ios::binary);
+  if (!f) { std::cerr << "error: cannot write " << out_path << "\n"; return 2; }
+  for (size_t i = first_keep; i < lines.size(); ++i) f << lines[i] << "\n";
+  f.close();
+
+  // Prove the result with the same verifier `agentweir verify` uses.
+  std::string err, last;
+  uint64_t count = 0, seq = 0;
+  if (!AuditLog::verify(out_path, err, count, last, seq)) {
+    std::remove(out_path.c_str());
+    std::cerr << "error: the retained log did not verify (" << err << "); removed " << out_path << "\n";
+    return 1;
+  }
+  std::cout << "wrote " << out_path << " (" << count << " records, seq " << keep_from << ".." << seq
+            << ", chain valid)\n";
+  std::cout << "note: the source log is unchanged\n";
+  return 0;
+}
+
 static int cmd_push(int argc, char** argv) {
   std::string log_path, api, token, name, agent, org;
   for (int i = 2; i < argc; ++i) {
@@ -3885,6 +3992,7 @@ int main(int argc, char** argv) {
     if (cmd == "gate") return cmd_gate(argc, argv);
     if (cmd == "timeline") return cmd_timeline(argc, argv);
     if (cmd == "evidence" || cmd == "export") return cmd_evidence(argc, argv);
+    if (cmd == "retain") return cmd_retain(argc, argv);
     if (cmd == "policy") return cmd_policy(argc, argv);
     if (cmd == "wrap") return cmd_wrap(argc, argv);
     if (cmd == "suggest") return argc == 3 ? cmd_suggest(argv[2]) : usage();
