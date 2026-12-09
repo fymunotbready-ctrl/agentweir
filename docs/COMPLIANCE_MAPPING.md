@@ -30,13 +30,13 @@ on a row.
 | On Linux, `run --confine` makes the network limit kernel-enforced, so ignoring proxy settings does not help | MANAGE 1.3 | LLM05, LLM06 | Evidenced | `test_phase3.py` (48, also TSan) |
 | The log is a hash chain: an edit, deletion, reordering or removed segment is detected | GOVERN 1.5 | — | Evidenced | `test_log.py` (37) |
 | A signed checkpoint makes truncation of the newest records visible | GOVERN 1.5 | — | Evidenced | `test_log.py` (37) |
-| A third party checks a bundle offline with `verify.py`, without AgentWeir | MEASURE 3.1 | — | Evidenced | `test_evidence.py` (105) |
+| A third party checks a bundle offline with `verify.py` or `verify.js`, without AgentWeir | MEASURE 3.1 | — | Evidenced | `test_evidence.py` (130) |
 | Credential-shaped values are redacted before they are written | GOVERN 1.2 | LLM02, LLM07 | Evidenced | `test_log.py` (37) |
 | The MCP relay records tool calls and blocks a tool named in `deny_tool` | GOVERN 1.2 | LLM06 | Evidenced | `test_phase2.py` (93) |
 | An MCP sampling prompt is recorded as a SHA-256 plus a redacted preview before it reaches the model | MEASURE 3.1 | LLM01, LLM07 | Evidenced | `test_phase2.py` (93) |
 | CI fails when the log contradicts the policy, and makes no judgement when the log fails verification | GOVERN 1.5 | LLM06 | Evidenced | `test_gate.py` (90) |
 | One signed policy reaches many machines; an unsigned bundle is reported as unproven | GOVERN 1.2 | LLM06 | Evidenced | `test_policy_bundle.py` (49) |
-| A log can be trimmed to a retention window and the trimmed chain still verifies | MANAGE 4.1 | — | Evidenced | `test_evidence.py` (105) |
+| A log can be trimmed to a retention window and the trimmed chain still verifies | MANAGE 4.1 | — | Evidenced | `test_evidence.py` (130) |
 | A log becomes one ordered timeline per session, with inferred edges labelled | MEASURE 3.1 | — | Evidenced | `test_timeline.py` (68) |
 | The tool makes no outbound connections and sends no telemetry | GOVERN 6.1 | — | **Partial** | Source review only; no test yet with no route out |
 | `tools/agent_scan.py` flags unpinned packages and hardcoded secrets in agent and MCP configs | GOVERN 6.1 | LLM03 | **Partial** | Configs only; no SBOM, no signature check |

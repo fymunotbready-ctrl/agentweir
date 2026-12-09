@@ -68,12 +68,13 @@ agentweir run --policy policy.conf --log audit.jsonl -- \
 agentweir report audit.jsonl                              # allowed / blocked / would-block per host
 agentweir evidence audit.jsonl --out report.html          # shareable report with the limits printed on it
 agentweir verify audit.jsonl                              # chain valid
-agentweir evidence audit.jsonl --bundle evidence.zip      # log + checkpoint + verify.py
+agentweir evidence audit.jsonl --bundle evidence.zip      # log + checkpoint + verify.py + verify.js
 unzip -q evidence.zip -d evidence && python3 evidence/verify.py
+unzip -q evidence.zip -d evidence && node evidence/verify.js
 ```
 Tamper with one record and `verify` fails with `hash mismatch (record was modified)`. Create a key (`head -c 32 /dev/urandom > key.txt`), run `agentweir checkpoint audit.jsonl --key key.txt`, cut records off the end, and `verify --key key.txt` reports the truncation instead of passing.
 
-**The bundle is the part you can hand to somebody else.** It is a zip of the log, its rotated files, the checkpoint, the HTML report and `verify.py`, a single file that needs only `python3`, not agentweir, the source, or a network connection. They unzip it and run `python3 verify.py`: exit 0 means the chain is valid and the checkpoint matches, 1 means it does not (the message names the record), and 3 means the chain is self-consistent but there is no checkpoint, so cut-off records cannot be ruled out. 3 is unproven, not a pass. A signed checkpoint additionally needs the key file, which is deliberately **not** in the bundle.
+**The bundle is the part you can hand to somebody else.** It is a zip of the log, its rotated files, the checkpoint, the HTML report, `verify.py` and `verify.js`. Both verifiers are single files with the same rules; one needs only `python3`, the other only `node`, and neither needs agentweir, the source, or a network connection. They unzip it and run `python3 verify.py` (or `node verify.js`): exit 0 means the chain is valid and the checkpoint matches, 1 means it does not (the message names the record), and 3 means the chain is self-consistent but there is no checkpoint, so cut-off records cannot be ruled out. 3 is unproven, not a pass. A signed checkpoint additionally needs the key file, which is deliberately **not** in the bundle.
 
 ### 1. See a connection get blocked
 The example policy allows only a few package hosts, so a request to `example.com` is blocked:
@@ -397,7 +398,7 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-711 checks, and which detector each kind of test ran under is listed below rather
+736 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
@@ -409,10 +410,11 @@ the end-to-end demo), 48 Phase 3 checks (kernel confinement: direct
 connections to the host's loopback and to the public internet failing in the
 kernel, proxied traffic and policy still working from inside the namespace, 20
 concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and
-consecutive runs on one chain) and 105 evidence/export checks (the shipped
-`verify.py` run on its own against an extracted bundle: tamper, truncation, no
-checkpoint, signed checkpoint with and without the key, rotated segments, and
-agreement with `agentweir verify` on the count and chain head; plus `export`
+consecutive runs on one chain) and 130 evidence/export checks (the shipped
+`verify.py` and `verify.js` run on their own against an extracted bundle: a good
+bundle, tamper, truncation, no checkpoint, signed checkpoint with and without
+the key, rotated segments, and agreement with each other and with `agentweir
+verify` on the count and chain head; plus `export`
 `--from`/`--to` scoping, inclusive bounds, full-timestamp bounds, an empty range,
 and the bundle still carrying the whole log; plus `retain`: a dry-run that writes
 nothing, a cutoff that prunes the oldest records, the retained head anchoring on
@@ -453,7 +455,7 @@ independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, licences, init templates, gate, timeline, fleet (711 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, licences, init templates, gate, timeline, fleet (736 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
 

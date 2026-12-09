@@ -49,6 +49,14 @@ def verify_in(directory, *extra):
     return run([PY, "verify.py", *extra], cwd=directory)
 
 
+NODE = shutil.which("node")
+
+
+def verify_js_in(directory, *extra):
+    """Run the bundle's Node verifier, which must agree with verify.py."""
+    return run([NODE, "verify.js", *extra], cwd=directory)
+
+
 def count_from(text, *prefixes):
     for prefix in prefixes:
         m = re.search(prefix + r"[^\d]*(\d+) records", text)
@@ -324,6 +332,7 @@ def main():
     if os.path.exists(bundle):
         names = extract(bundle, os.path.join(d, "plain"))
     check("bundle has verify.py", "verify.py" in names, str(names))
+    check("bundle has verify.js", "verify.js" in names, str(names))
     check("bundle has README.md", "README.md" in names, str(names))
     check("bundle has the log", "audit.jsonl" in names, str(names))
     check("bundle has the report", "report.html" in names, str(names))
@@ -336,6 +345,15 @@ def main():
         with open(os.path.join(d, "plain", "verify.py")) as f:
             shipped = f.read()
     check("shipped verifier matches tools/verify_bundle.py", shipped == canonical,
+          "run python3 scripts/embed_verifier.py")
+
+    with open(os.path.join(REPO, "tools", "verify_bundle.js")) as f:
+        canonical_js = f.read()
+    shipped_js = ""
+    if os.path.exists(os.path.join(d, "plain", "verify.js")):
+        with open(os.path.join(d, "plain", "verify.js")) as f:
+            shipped_js = f.read()
+    check("shipped Node verifier matches tools/verify_bundle.js", shipped_js == canonical_js,
           "run python3 scripts/embed_verifier.py")
 
     plain = os.path.join(d, "plain")
@@ -462,6 +480,83 @@ def main():
     check("rotated count agrees with agentweir verify",
           count_from(r.stdout, "OK:") == count_from(nv.stdout, "OK:"),
           f"verifier={r.stdout} agentweir={nv.stdout}")
+
+    # --- the Node verifier applies the same rules as verify.py ------------
+    check("node is available for the Node verifier tests", NODE is not None, "install node")
+    if NODE:
+        # A good bundle: the checkpointed one, so the Node reader gets a pass.
+        rj = verify_js_in(cpout)
+        rp = verify_in(cpout)
+        check("node: a good bundle exits 0", rj.returncode == 0, rj.stdout + rj.stderr)
+        check("node: a good bundle says the checkpoint matched",
+              "checkpoint at record" in rj.stdout, rj.stdout)
+        check("node: a good bundle reports the same record count as python",
+              count_from(rj.stdout, "OK:") == count_from(rp.stdout, "OK:"),
+              f"node={rj.stdout} python={rp.stdout}")
+        mj = re.search(r"chain head[^:]*: ([0-9a-f]{64})", rj.stdout)
+        mp = re.search(r"chain head[^:]*: ([0-9a-f]{64})", rp.stdout)
+        check("node: a good bundle reports the same chain head as python",
+              bool(mj) and bool(mp) and mj.group(1) == mp.group(1),
+              f"node={rj.stdout} python={rp.stdout}")
+
+        # A tampered bundle: one byte changed inside a record.
+        rj = verify_js_in(tampered)
+        rp = verify_in(tampered)
+        both = rj.stdout + rj.stderr
+        check("node: a tampered bundle exits 1", rj.returncode == 1,
+              f"exit {rj.returncode}: {both}")
+        check("node: a tampered bundle names the hash mismatch", "hash mismatch" in both, both)
+        check("node: a tampered bundle names the record",
+              re.search(r"record \d+", both) is not None, both)
+        check("node: tamper exit code agrees with python",
+              rj.returncode == rp.returncode, f"node={rj.returncode} python={rp.returncode}")
+
+        # A missing checkpoint: unproven, not a pass.
+        rj = verify_js_in(plain)
+        rp = verify_in(plain)
+        check("node: no checkpoint exits 3", rj.returncode == 3,
+              f"exit {rj.returncode}: {rj.stdout}{rj.stderr}")
+        check("node: no checkpoint is reported as unverifiable", "UNVERIFIABLE" in rj.stdout,
+              rj.stdout)
+        check("node: no checkpoint reports the same count as python",
+              count_from(rj.stdout, "UNVERIFIABLE:") == count_from(rp.stdout, "UNVERIFIABLE:"),
+              f"node={rj.stdout} python={rp.stdout}")
+
+        # Truncation behind a checkpoint is caught by both.
+        rj = verify_js_in(trunc)
+        check("node: truncation exits 1", rj.returncode == 1, rj.stdout + rj.stderr)
+        check("node: truncation is named", "truncat" in (rj.stdout + rj.stderr).lower(),
+              rj.stdout + rj.stderr)
+
+        # A signed checkpoint needs the key, and the signature is checked.
+        rj = verify_js_in(sout)
+        check("node: signed checkpoint without the key exits 1", rj.returncode == 1,
+              f"exit {rj.returncode}: {rj.stdout}{rj.stderr}")
+        check("node: the message names --key", "--key" in (rj.stdout + rj.stderr),
+              rj.stdout + rj.stderr)
+        rj = verify_js_in(sout, "audit.jsonl", "--key", key)
+        check("node: signed checkpoint verifies with the key", rj.returncode == 0,
+              rj.stdout + rj.stderr)
+        rj = verify_js_in(bad_cp, "audit.jsonl", "--key", key)
+        check("node: edited checkpoint fails with the key", rj.returncode == 1,
+              f"exit {rj.returncode}: {rj.stdout}{rj.stderr}")
+
+        # Rotated segments are walked in order, as verify.py does.
+        rj = verify_js_in(rout)
+        check("node: the log is named when the default is absent",
+              "rot.jsonl" in (rj.stdout + rj.stderr), rj.stdout + rj.stderr)
+        rj = verify_js_in(rout, "rot.jsonl")
+        rp = verify_in(rout, "rot.jsonl")
+        check("node: rotated segments verify", rj.returncode == 0, rj.stdout + rj.stderr)
+        check("node: rotated count agrees with python",
+              count_from(rj.stdout, "OK:") == count_from(rp.stdout, "OK:"),
+              f"node={rj.stdout} python={rp.stdout}")
+
+        # Usage errors are 2, and a missing file gets the same hint.
+        rj = verify_js_in(cpout, "nope.jsonl")
+        check("node: a missing log exits 2", rj.returncode == 2,
+              f"exit {rj.returncode}: {rj.stdout}{rj.stderr}")
+        check("node: help exits 0", verify_js_in(cpout, "--help").returncode == 0)
 
     # --- a broken log produces no bundle ---------------------------------
     bad = os.path.join(d, "bad.jsonl")

@@ -46,6 +46,7 @@
 #include "policy.hpp"
 #include "sha256.hpp"
 #include "verify_bundle_py.hpp"
+#include "verify_bundle_js.hpp"
 #include "ed25519.hpp"
 #include "util.hpp"
 
@@ -3224,12 +3225,16 @@ static std::string bundle_readme(uint64_t count, const std::string& head, const 
   if (has_checkpoint) r += "- `audit.jsonl.checkpoint`: the chain as it stood when it was checkpointed.\n";
   if (has_report) r += "- `report.html`: a readable report of the same log (open in a browser).\n";
   r += "- `verify.py`: a single-file verifier that needs only `python3`, not agentweir.\n";
+  r += "- `verify.js`: the same verifier for Node.js, with the same checks and exit codes.\n";
   r += "\n## Verify it yourself\n\n";
   r += "    unzip <this-bundle>.zip -d evidence\n";
   r += "    cd evidence\n";
   r += "    python3 verify.py                  # checks ./" + log_name + " and its checkpoint\n";
-  if (checkpoint_signed)
+  r += "    node verify.js                     # the same check, for a Node-only reader\n";
+  if (checkpoint_signed) {
     r += "    python3 verify.py " + log_name + " --key key.txt   # also checks the signature\n";
+    r += "    node verify.js " + log_name + " --key key.txt\n";
+  }
   r += "\nExit codes: `0` chain valid and the checkpoint matches; `1` the log or the\n";
   r += "checkpoint does not verify (the message names the record); `3` the chain is\n";
   r += "self-consistent but there is no checkpoint, so cut-off records would not be\n";
@@ -3292,6 +3297,7 @@ static bool write_evidence_bundle(const std::string& log, const std::string& rep
     }
   }
   entries.push_back({"verify.py", std::string(kVerifyBundlePy)});
+  entries.push_back({"verify.js", std::string(kVerifyBundleJs)});
   entries.push_back({"README.md", bundle_readme(count, head, path_base_name(log), has_checkpoint,
                                                 checkpoint_signed, has_report)});
   return write_zip_file(bundle, entries, err);
