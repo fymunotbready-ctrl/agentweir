@@ -32,6 +32,12 @@ jobs:
             exit 1
           fi
           echo "timeline JSON matches the golden file on ${{ matrix.os }}"
+      # The one claim a build cannot show: inside a confined run, a raw socket
+      # past the proxy is denied by the kernel and the log says so. This is the
+      # check docs/macos-confinement.md asks for, run on real Apple hardware.
+      - name: Seatbelt confinement denies a direct socket (macOS)
+        if: runner.os == 'macOS'
+        run: python3 tests/test_macos_confine.py ./agentweir
       - name: Full test suite (Linux)
         if: runner.os == 'Linux'
         run: make test
