@@ -44,6 +44,10 @@ test: asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_gate.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_timeline.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_fleet.py ./agentweir-asan
+# Seatbelt confinement only exists on macOS; the script prints SKIP on Linux.
+ifeq ($(shell uname),Darwin)
+	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_macos_confine.py ./agentweir-asan
+endif
 
 # Malformed-input and tamper tests: policy parser, redaction, audit chain, proxy.
 fuzz: asan

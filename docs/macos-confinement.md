@@ -35,6 +35,10 @@ Actions billing), other macOS versions, and the parts of "What to test on a
 Mac" that CI does not touch (normal agent work, read-only `/tmp`, MCP and
 `emit` under the sandbox).
 
+`make test` runs `tests/test_macos_confine.py` too when the host is macOS, so a
+local build checks seatbelt confinement without CI. On other systems the script
+prints SKIP and the check is left out of the recipe.
+
 The profile text itself is checked on every OS: `agentweir confine-profile`
 prints it, and `tests/test_phase3.py` asserts that it starts at deny-by-default
 and has exactly two outbound rules, both for the proxy port. That shows the
