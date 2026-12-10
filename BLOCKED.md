@@ -7,6 +7,14 @@ rule output itself is tested (a flagged log, a clean log, and the follow daemon)
 A meaningful number needs labelled sessions from real agent runs, which do not
 exist yet. `docs/VERIFIED.md` says this instead of quoting a made-up figure.
 
+## macOS full suite (informational)
+
+`make test MACOS_CONFINE=0` failed with exit 2 on `macos-15-intel` at commit
+`8d12a20` (run 48539080599). The job log returns 403 without admin rights, so
+the failing check is not known. The seatbelt step on the same job passed. The
+step stays `continue-on-error: true` and is not a pass; do not read a green run
+as macOS suite evidence until this is fixed.
+
 ## Environment limits
 
 No open code blocker. These items cannot be checked from this build VM.

@@ -29,7 +29,6 @@
   `macos-15-intel` in CI on commit `4f3ba57` (run 48532435367). A raw socket to
   1.1.1.1 was denied by the sandbox, a proxied request worked, one `net.confine`
   record said `confidence: enforced` before `proc.exec`, and the chain verified.
-  Each macOS job also ran the full suite (`make test MACOS_CONFINE=0`).
 - Cloud API pytest: 42 passed on 2026-12-10 (SQLite).
 - Web build: PASS on 2026-12-06; not re-run for this report.
 - `make stress`, `make confine-tsan` and `make fuzz`: last recorded PASS; see
@@ -42,6 +41,8 @@
 - Docker image and `docker compose up` (no Docker in this environment).
 - macOS versions other than the two CI runners (`macos-latest` and
   `macos-15-intel`).
+- The full macOS suite is informational. The Intel job failed with exit 2 at
+  commit `8d12a20`, and the job log is not readable without admin rights.
 - Postgres path for the cloud API (SQLite only here).
 - Windows and WSL2.
 - A real coding agent against a live model API (no key).

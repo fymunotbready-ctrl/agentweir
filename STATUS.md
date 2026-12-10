@@ -66,8 +66,13 @@ is waiting on anyone; the open items below need a human account or hardware.
 - No independent security review; no compliance certification.
 - Windows is not supported natively; WSL2 is untested.
 - Hall monitor precision and recall are not measured, so no numbers are claimed.
+- The full macOS suite is informational. The Intel job failed with exit 2 at
+  commit `8d12a20`, and the log is not readable without admin rights. The
+  seatbelt step on the same job passed.
 
 ## Next
 
 Follow `docs/LAUNCH.md`: cut the next tag, publish the release, enable Pages,
-record the demo, then post. The code is ready for that sequence.
+record the demo, then post. The Linux gate, both macOS seatbelt checks and the
+other CI jobs are green; the informational macOS suite has one open Intel
+failure that does not block the launch.

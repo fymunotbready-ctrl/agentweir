@@ -10,8 +10,7 @@ Last updated: 2026-12-10.
   `macos-latest` (arm64) and `macos-15-intel` in CI on commit `4f3ba57` (run
   48532435367). A direct socket to 1.1.1.1 was denied, a proxied request worked,
   one `net.confine` record with `confidence: enforced` was written before
-  `proc.exec`, and the chain verified. Both jobs also ran the full suite with
-  `MACOS_CONFINE=0` and passed.
+  `proc.exec`, and the chain verified.
 - Evidence bundle: `make test` includes 130 checks. The shipped `verify.py` and
   `verify.js` both verify a bundle offline, detect tamper and truncation, and
   exit 3 for a bundle with no checkpoint.
@@ -32,6 +31,9 @@ Last updated: 2026-12-10.
 - Independent security review: not done.
 - macOS versions other than the two CI runners: no. CI covers arm64 and Intel
   on macOS 15 runners.
+- The full macOS suite is informational. The Intel job failed with exit 2 at
+  commit `8d12a20`. The job log returns 403 without admin rights, so the failing
+  check is not known. The seatbelt step on the same job passed.
 - Docker quickstart and compose: not run (Docker is unavailable in the build
   environment).
 - Postgres path for the cloud API: not run (SQLite only).

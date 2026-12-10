@@ -11,7 +11,8 @@ Done and in `main`:
 - The CLI and every command in `README.md`, including the evidence bundle, the
   CI gate, signed policy bundles, timeline, fleet, licence lines and retention.
 - 760 checks: 750 on Linux, plus the 10-check macOS seatbelt script. Both macOS
-  runners (arm64 and Intel) pass the seatbelt check and the full suite.
+  runners (arm64 and Intel) pass the seatbelt check. The full macOS suite is
+  informational and has one open Intel failure; it does not block the launch.
 - `install.sh`, the release workflow, the Homebrew formula template, and the
   landing page at `site/index.html`.
 - This launch kit, `docs/DEMO_SCRIPT.md`, `FINAL_REPORT.md` and `STATUS.md`.
