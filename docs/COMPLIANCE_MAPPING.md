@@ -27,7 +27,8 @@ on a row.
 | Claim | NIST AI RMF | OWASP | Mark | Suite |
 |---|---|---|---|---|
 | Everything not in the policy is denied, and a block prints a reason | GOVERN 1.2 | LLM06 | Evidenced | `test_agentweir.py` (76) |
-| On Linux, `run --confine` makes the network limit kernel-enforced, so ignoring proxy settings does not help | MANAGE 1.3 | LLM05, LLM06 | Evidenced | `test_phase3.py` (48, also TSan) |
+| On Linux, `run --confine` makes the network limit kernel-enforced, so ignoring proxy settings does not help | MANAGE 1.3 | LLM05, LLM06 | Evidenced | `test_phase3.py` (62, also TSan) |
+| On macOS, `run --confine` applies a seatbelt profile that allows outbound only to the proxy port, with no unconfined fallback | MANAGE 1.3 | LLM05, LLM06 | **Not covered yet** | Profile text only (`test_phase3.py`, 14 checks); the seatbelt run is not compiled or tested on a Mac. See `docs/macos-confinement.md` |
 | The log is a hash chain: an edit, deletion, reordering or removed segment is detected | GOVERN 1.5 | — | Evidenced | `test_log.py` (37) |
 | A signed checkpoint makes truncation of the newest records visible | GOVERN 1.5 | — | Evidenced | `test_log.py` (37) |
 | A third party checks a bundle offline with `verify.py` or `verify.js`, without AgentWeir | MEASURE 3.1 | — | Evidenced | `test_evidence.py` (130) |
@@ -51,7 +52,7 @@ on a row.
 | GOVERN 6.1 third-party AI risk | The scanner flags risky config. No vendor assessment, no inventory, no SBOM. | **Not covered** |
 | MAP 1.1 intended purpose | Nothing. We record what ran, not what it was meant to do. | **Not covered** |
 | MAP 2.3 / 4.1 capabilities and components | `report` and `timeline` show hosts and tools actually used. Observed use, not a declared design. | **Partial** |
-| MEASURE 2.1 tests, metrics and tools | 669 checks under ASan/UBSan; the confined path also under TSan. This measures our software. | **Partial** |
+| MEASURE 2.1 tests, metrics and tools | 750 checks under ASan/UBSan; the confined path also under TSan. This measures our software. | **Partial** |
 | MEASURE 2.7 security and resilience evaluated | Proxy, confine, tamper and red-team suites. No independent review, no penetration test. | **Partial** |
 | MEASURE 2.11 fairness and bias | Nothing. | **Not covered** |
 | MEASURE 3.1 risk tracked over time | A time-ordered record of decisions, kept for a set period. Not a risk register. | **Partial** |

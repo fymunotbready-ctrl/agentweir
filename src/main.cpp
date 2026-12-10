@@ -44,6 +44,7 @@
 #include "mcp.hpp"
 #include "net.hpp"
 #include "policy.hpp"
+#include "seatbelt.hpp"
 #include "sha256.hpp"
 #include "verify_bundle_py.hpp"
 #include "verify_bundle_js.hpp"
@@ -459,6 +460,8 @@ static int usage() {
                 "                  prune records older than DATE; the trimmed chain still verifies\n"
                "  agentweir fleet SOURCE... [--key FILE] [--out report.html]\n"
                "                  one row per log or evidence bundle: does each one verify?\n"
+               "  agentweir confine-profile [--proxy 127.0.0.1:8899]\n"
+               "                  print the macOS seatbelt profile `run --confine` applies\n"
                "  agentweir selftest\n"
                "  agentweir version\n"
                "\n"
@@ -466,7 +469,9 @@ static int usage() {
                "  --session ID --agent NAME --rotate-bytes N --keep N\n"
                "Capture: run --watch DIR records file creates, edits and deletions there.\n"
                "Kernel confinement: run --confine (Linux) puts the command in its own network\n"
-               "namespace where the only route is a loopback relay to the proxy.\n";
+               "namespace where the only route is a loopback relay to the proxy. On macOS it\n"
+               "applies a seatbelt profile that allows outbound only to the proxy port; that\n"
+               "path is experimental and not yet tested on real hardware.\n";
   return 2;
 }
 
@@ -486,6 +491,43 @@ static bool parse_key_arg(int argc, char** argv, int start, std::string& key, st
     }
   }
   return true;
+}
+
+// Prints the macOS seatbelt profile that `run --confine` applies. It is plain
+// text so it can be reviewed and diffed on any OS, and the same function writes
+// the file the Mac uses, so what you read is what the kernel gets.
+static int cmd_confine_profile(int argc, char** argv) {
+  std::string listen = "127.0.0.1:8899";
+  for (int i = 2; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--proxy") {
+      if (i + 1 >= argc) {
+        std::cerr << "error: missing value for --proxy\n";
+        return 2;
+      }
+      listen = argv[++i];
+    } else {
+      std::cerr << "error: unknown option " << a << "\n";
+      return 2;
+    }
+  }
+  const size_t c = listen.rfind(':');
+  if (c == std::string::npos || listen.substr(0, c) != "127.0.0.1") {
+    std::cerr << "error: --proxy must look like 127.0.0.1:8899 (the proxy is local)\n";
+    return 2;
+  }
+  const int port = parse_port(listen.substr(c + 1));
+  if (port < 1) {
+    std::cerr << "error: --proxy has no valid port\n";
+    return 2;
+  }
+  const std::string text = seatbelt_profile_text(port);
+  if (text.empty()) {
+    std::cerr << "error: cannot build a seatbelt profile for port " << port << "\n";
+    return 2;
+  }
+  std::cout << text;
+  return 0;
 }
 
 static int cmd_selftest() {
@@ -2501,9 +2543,10 @@ static int cmd_serve(const Opts& o, bool run_mode) {
                    "Use Docker (examples/docker-compose.yml) for isolation.\n";
       return 2;
     }
-    std::cerr << "agentweir: --confine on macOS uses sandbox-exec (experimental, unverified); "
-                 "outbound network is restricted to localhost only. "
-                 "Not equivalent to Linux network namespaces.\n";
+    std::cerr << "agentweir: --confine on macOS applies a seatbelt profile with sandbox-exec "
+                 "(experimental, not yet tested on real hardware); outbound network is "
+                 "restricted to the proxy port only. Not equivalent to Linux network "
+                 "namespaces: files and processes are not confined.\n";
 #endif
   }
 
@@ -2545,9 +2588,63 @@ static int cmd_serve(const Opts& o, bool run_mode) {
       setenv(k, proxy.c_str(), 1);
     setenv("NO_PROXY", "", 1);
     setenv("no_proxy", "", 1);
+#ifdef __APPLE__
+    if (o.confine) {
+      std::cerr << "agentweir: proxy " << proxy << "\n"
+                << "agentweir: NOTE a seatbelt profile limits this command's network egress to "
+                << proxy << "; files and processes are not confined.\n";
+    } else
+#endif
     std::cerr << "agentweir: proxy " << proxy << "\n"
               << "agentweir: NOTE programs that ignore proxy settings are not restricted by this mode.\n";
     export_run_env(o, S.session, S.agent);
+
+#ifdef __APPLE__
+    // Write the profile BEFORE the command starts, and refuse to run if that
+    // fails: a confinement request must never fall back to an unconfined run.
+    std::string mac_profile_path;
+    if (o.confine) {
+      const std::string prof = seatbelt_profile_text(bound);
+      if (prof.empty()) {
+        std::cerr << "error: --confine could not build a seatbelt profile for port " << bound << "\n";
+        return 2;
+      }
+      char tmpl[] = "/tmp/agentweir-sb-XXXXXX";
+      const int pfd = ::mkstemp(tmpl);
+      if (pfd < 0) {
+        std::cerr << "error: --confine could not write a seatbelt profile: "
+                  << std::strerror(errno) << "\n"
+                  << "       the command was not started (there is no unconfined fallback)\n";
+        return 2;
+      }
+      mac_profile_path = tmpl;
+      if (!write_plain(pfd, prof)) {
+        const int saved = errno;
+        ::close(pfd);
+        ::unlink(mac_profile_path.c_str());
+        std::cerr << "error: --confine could not write a seatbelt profile: "
+                  << std::strerror(saved) << "\n"
+                  << "       the command was not started (there is no unconfined fallback)\n";
+        return 2;
+      }
+      ::close(pfd);
+      Event e;
+      e.type = "net.confine";
+      e.layer = "net";
+      e.confidence = "enforced";  // the kernel applies the seatbelt profile
+      e.decision = "allow";
+      e.session = S.session;
+      e.agent = S.agent;
+      e.host = "127.0.0.1";
+      e.port = bound;
+      e.reason = "the command runs under a seatbelt profile that allows outbound connections only to the proxy's loopback port";
+      e.data = "{\"mechanism\":\"macos seatbelt (sandbox-exec)\",\"relay\":\"127.0.0.1:" +
+               std::to_string(bound) + "\",\"loopback_only\":true}";
+      S.log->record(e);
+      std::cerr << "agentweir: confined: seatbelt profile, outbound only to 127.0.0.1:" << bound
+                << " (review it with `agentweir confine-profile`)\n";
+    }
+#endif
     Snapshot before;
     if (!o.watch.empty()) {
       struct stat wst;
@@ -2571,27 +2668,6 @@ static int cmd_serve(const Opts& o, bool run_mode) {
     // sandbox_init): they are capture_stream's mirror targets only.
     if (orig_out >= 0) ::fcntl(orig_out, F_SETFD, FD_CLOEXEC);
     if (orig_err >= 0) ::fcntl(orig_err, F_SETFD, FD_CLOEXEC);
-    // macOS best-effort confinement: write a seatbelt profile restricting
-    // outbound network to the proxy's loopback port, then wrap the exec.
-    std::string mac_profile_path;
-#ifdef __APPLE__
-    if (o.confine) {
-      char tmpl[] = "/tmp/agentweir-sb-XXXXXX";
-      const int pfd = ::mkstemp(tmpl);
-      if (pfd >= 0) {
-        mac_profile_path = tmpl;
-        std::string prof = "(version 1)\n(deny default)\n";
-        prof += "(allow process-exec)\n(allow process-fork)\n";
-        prof += "(allow file-read*)\n(allow file-write* (subpath \"/tmp\") (subpath \"/var/tmp\"))\n";
-        prof += "(allow network-inbound)\n";
-        prof += "(allow network-outbound (remote ip \"localhost:*\"))\n";
-        prof += "(allow network-outbound (remote ip \"127.0.0.1:*\"))\n";
-        prof += "(allow sysctl-read)\n";
-        (void)::write(pfd, prof.data(), prof.size());
-        ::close(pfd);
-      }
-    }
-#endif
     std::thread srv([&] { accept_loop(S, lfd.get(), stop); });
     const pid_t pid = fork();
     if (pid == 0) {
@@ -2606,18 +2682,15 @@ static int cmd_serve(const Opts& o, bool run_mode) {
       }
 #ifdef __APPLE__
       if (o.confine && !mac_profile_path.empty()) {
-        std::vector<char*> sa;
-        sa.push_back(const_cast<char*>("sandbox-exec"));
-        sa.push_back(const_cast<char*>("-p"));
-        // read profile from file via -f instead
+        // Absolute path, not PATH lookup: a fake sandbox-exec earlier on PATH
+        // must not be able to swallow the command (execve, not execvp).
         std::vector<char*> sa2;
-        sa2.push_back(const_cast<char*>("sandbox-exec"));
+        sa2.push_back(const_cast<char*>("/usr/bin/sandbox-exec"));
         sa2.push_back(const_cast<char*>("-f"));
         sa2.push_back(const_cast<char*>(mac_profile_path.c_str()));
-        sa2.push_back(const_cast<char*>("--"));
         for (const auto& s : o.rest) sa2.push_back(const_cast<char*>(s.c_str()));
         sa2.push_back(nullptr);
-        execvp("sandbox-exec", sa2.data());
+        execv("/usr/bin/sandbox-exec", sa2.data());
       } else {
         execvp(args[0], args.data());
       }
@@ -3250,7 +3323,7 @@ static std::string bundle_readme(uint64_t count, const std::string& head, const 
   r += "is why a checkpoint must be kept somewhere they cannot write. It also does\n";
   r += "not prove the agent did nothing else: HTTPS content is not inspected (host\n";
   r += "and port only), plain `run` relies on proxy environment variables unless\n";
-  r += "`--confine` was used on Linux, `deny_tool` is name filtering, and\n";
+  r += "`--confine` was used on Linux or macOS, `deny_tool` is name filtering, and\n";
   r += "agent-reported (`best_effort`) records are claims, not evidence.\n";
   return r;
 }
@@ -4334,7 +4407,7 @@ static int cmd_evidence(int argc, char** argv) {
   f << "<h2>Limitations (auto-generated)</h2>\n<ul>\n";
   f << "<li>This report reflects only what was recorded in the log. Events an agent chose not to report, or activity outside the watched directory, are absent.</li>\n";
   f << "<li>HTTPS content is not inspected: host and port only.</li>\n";
-  f << "<li>By default <code>run</code> relies on proxy environment variables; programs that ignore them bypass it unless <code>--confine</code> was used on Linux.</li>\n";
+  f << "<li>By default <code>run</code> relies on proxy environment variables; programs that ignore them bypass it unless <code>--confine</code> was used on Linux (network namespace) or macOS (seatbelt, experimental and untested).</li>\n";
   f << "<li><code>deny_tool</code> is name filtering; a capability exposed under another name is not covered.</li>\n";
   f << "<li>Redaction is pattern matching, not a guarantee.</li>\n";
   f << "<li>The log detects edits/deletions/reordering of rotated files, but someone with full write access can rebuild the chain or truncate unless a signed checkpoint is held elsewhere.</li>\n";
@@ -4587,6 +4660,7 @@ int main(int argc, char** argv) {
     if (cmd == "pull") return cmd_pull(argc, argv);
     if (cmd == "gate") return cmd_gate(argc, argv);
     if (cmd == "timeline") return cmd_timeline(argc, argv);
+    if (cmd == "confine-profile") return cmd_confine_profile(argc, argv);
     if (cmd == "evidence" || cmd == "export") return cmd_evidence(argc, argv);
     if (cmd == "retain") return cmd_retain(argc, argv);
     if (cmd == "fleet") return cmd_fleet(argc, argv);

@@ -58,7 +58,11 @@ user / design partners. Not guessed.
   dependency and `docs/DEPLOY.md` mentions running migrations. The concurrency
   guard is tested on SQLite only; no Postgres server was available here.
 - Docker image not runtime-tested here (no Docker available).
-- macOS confinement is experimental and untested on real hardware.
+- macOS confinement (`run --confine` with a seatbelt profile through
+  `/usr/bin/sandbox-exec`) is written and its profile text is tested on Linux,
+  but the macOS branch has not been compiled or run on real hardware. It fails
+  closed, logs `net.confine` with `confidence: enforced`, and confines network
+  only. `docs/macos-confinement.md` lists the checks to run on a Mac.
 - Billing/SSO/SCIM are scaffolding only; no provider is wired.
 - No independent security review; docs make no certification claims.
 

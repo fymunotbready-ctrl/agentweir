@@ -96,12 +96,21 @@ standard-library Python file that needs nothing of agentweir.
 - Why it wins: this is the one thing a console cannot give you. You can hand it to
   an auditor, a customer, or a court, and they check it themselves.
 
-### 4.2 Enforcement that does not depend on the agent cooperating
-`--confine` already gives kernel-enforced network egress on Linux. Add the macOS
-equivalent (seatbelt profile) and document exactly what neither covers.
-- AC: a program using raw sockets, ignoring proxy variables, or hardcoding an IP
-  still cannot reach a non-allowed host; the log records `enforced`; on a kernel
-  that refuses, the command exits non-zero and never runs unconfined.
+### 4.2 Enforcement that does not depend on the agent cooperating — **built, unverified on macOS**
+`--confine` gives kernel-enforced network egress on Linux. On macOS it now
+applies a seatbelt profile through `/usr/bin/sandbox-exec`: outbound is allowed
+only to the proxy's loopback port, the child execs the absolute path, the run
+fails closed (exit 2) if the profile cannot be written or sandbox-exec is
+missing, and a `net.confine` record with `confidence: enforced` is written
+before `proc.exec`. `agentweir confine-profile` prints the exact profile on any
+OS, and `tools/macos-confinement.sb` is a copy.
+- AC: met on Linux in `tests/test_phase3.py`. The macOS half is **not met yet**:
+the `#ifdef __APPLE__` code has not been compiled or run here. The profile text
+is checked on this OS (deny by default, exactly two outbound rules, both for the
+proxy port, no wildcard, bad proxy refused). The enforcement claims — raw
+sockets and hard-coded IPs blocked, `enforced` record, exit 2 with no unconfined
+fallback — need a run on a Mac; `docs/macos-confinement.md` lists the eight
+checks to perform and what to send back.
 
 ### 4.3 Local step-level timeline with causal links — **built**
 `agentweir timeline LOG [--json] [--session ID]` orders proc/file/net/MCP

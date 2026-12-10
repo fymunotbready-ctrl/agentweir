@@ -350,7 +350,14 @@ allowed, one blocked by `deny_tool = shell_exec`), fetches a local page through
 the network proxy, writes a report, and reports its own steps through the SDK.
 Three processes write one chain; the script ends by running `verify` over it.
 
-## Kernel-enforced network confinement (Linux)
+## Kernel-enforced network confinement (Linux and macOS)
+
+On Linux the mechanism is a network namespace. On macOS it is a seatbelt
+profile applied by `/usr/bin/sandbox-exec`: outbound connections are allowed
+only to the proxy's own port, and the command cannot change the profile. The
+macOS path is written in this tree but **has not been compiled or run on a Mac
+yet**; `docs/macos-confinement.md` says exactly what it covers and lists the
+steps to test it. `agentweir confine-profile` prints the profile on any OS.
 
 Everything above relies on the program honouring proxy settings. `--confine`
 removes that assumption for the network: the command runs in its own user and
@@ -384,12 +391,16 @@ What this does and does not cover, precisely:
   can kill it. That loses the network; it cannot regain it.
 - HTTPS is still not inspected, and a program is still free to tunnel through
   an allowed host.
-- Linux only, and the namespace code is the newest part of the tool: treat it
-  as carefully tested (40 checks under both ASan/UBSan and ThreadSanitizer)
-  rather than audited.
+- The namespace code is the newest part of the tool: treat it as carefully
+  tested (62 checks under both ASan/UBSan and ThreadSanitizer, including the
+  text of the macOS profile) rather than audited. The macOS enforcement itself
+  is untested.
+- On macOS, files and processes are not confined and outbound Unix sockets are
+  denied as well as network sockets, which is stricter than Linux in that one
+  respect and weaker in the others. See `docs/macos-confinement.md`.
 
 ## What it does NOT do (read this)
-- **By default it is not a sandbox.** Plain `run` works by setting proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it (Node's built-in fetch ignores proxy variables by default). `run --confine` closes that hole for the network on Linux, and nothing else: files and processes are not confined.
+- **By default it is not a sandbox.** Plain `run` works by setting proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it (Node's built-in fetch ignores proxy variables by default). `run --confine` closes that hole for the network on Linux, and on macOS with an experimental seatbelt profile that is not yet tested on real hardware; in both cases nothing else is confined. Files and processes are not confined.
 - HTTPS content is not inspected: it sees the host and port, not URLs, verbs or bodies.
 - IPv6 literals, user-info URLs and non-HTTP protocols are rejected, not supported.
 - The audit log detects edits, deletions, reordering and removed rotated files, but someone with full write access can rebuild the whole chain or cut off the end unless you hold a signed checkpoint somewhere they cannot write. See `docs/log-threat-model.md`.
@@ -398,7 +409,7 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-736 checks, and which detector each kind of test ran under is listed below rather
+750 checks, and which detector each kind of test ran under is listed below rather
 than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
@@ -406,11 +417,14 @@ checkpoints with and without a key, redaction, hostile input), 93 Phase 2 checks
 secrets in tool arguments, a sampling prompt recorded as a hash and a redacted
 preview, a prompt template request, command and file capture, symlinks and hostile
 filenames, emit validation, 20 concurrent emitters on one chain, both SDKs, and
-the end-to-end demo), 48 Phase 3 checks (kernel confinement: direct
+the end-to-end demo), 62 Phase 3 checks (kernel confinement: direct
 connections to the host's loopback and to the public internet failing in the
 kernel, proxied traffic and policy still working from inside the namespace, 20
 concurrent connections, monitor mode, exit codes, `--watch`, `emit`, and
-consecutive runs on one chain) and 130 evidence/export checks (the shipped
+consecutive runs on one chain; plus the macOS seatbelt profile text: it starts
+at deny-by-default, has exactly two outbound rules and both name the proxy
+port, changes only that port between runs, and is refused for a bad or
+non-local proxy) and 130 evidence/export checks (the shipped
 `verify.py` and `verify.js` run on their own against an extracted bundle: a good
 bundle, tamper, truncation, no checkpoint, signed checkpoint with and without
 the key, rotated segments, and agreement with each other and with `agentweir
@@ -455,9 +469,9 @@ independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, licences, init templates, gate, timeline, fleet (736 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, licences, init templates, gate, timeline, fleet (750 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
-| confined network path (same 48 checks) | ThreadSanitizer | `make confine-tsan` |
+| confined network path (same 62 checks) | ThreadSanitizer | `make confine-tsan` |
 
 All of the above was run on Linux x86_64 (a gVisor sandbox VM, kernel 4.19.0-gvisor).
 
@@ -468,7 +482,7 @@ push on Linux; run it locally with `make stress`. The confined-path suites skip
 themselves, with the kernel's own reason and exit code 0, on kernels that refuse
 unprivileged user namespaces; a skip is printed, never turned into a pass. CI
 runs `make test` on Linux and macOS and `make confine-tsan` on Linux on every
-push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) and macOS confinement have not been tested.
+push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) has not been tested. macOS seatbelt confinement has not been compiled or run on a Mac; its profile text is checked here, and `docs/macos-confinement.md` lists what to run to verify the rest.
 
 ## Also included
 `examples/delivery/deliver.sh LOG OUTDIR` builds the pack you send to a buyer: report, bundle, host table, timeline, supervisor scan, a README that prints the limits, and a blank invoice template. `examples/retention/` runs `retain` on a timer (cron, systemd, or CI), always dry-running first. `examples/questionnaire/` is a regulated workflow demo: an agent that fills a security questionnaire, three allowed calls that pass `gate`, and one `export_database` call that does not.

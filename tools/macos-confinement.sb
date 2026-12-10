@@ -1,12 +1,19 @@
-;; Reference sandbox-exec profile for macOS (UNSUPPORTED, experimental).
-;; Denies outbound network except localhost. Not wired into agentweir.
+;; Copy of the profile `agentweir confine-profile` prints for the default port.
+;; The binary builds this text itself (src/seatbelt.hpp) and writes it to a
+;; temporary file before /usr/bin/sandbox-exec applies it. Run
+;; `agentweir confine-profile --proxy 127.0.0.1:PORT` for the live text.
+;; UNSUPPORTED, EXPERIMENTAL, NOT YET TESTED ON REAL HARDWARE.
+;; See docs/macos-confinement.md for what it does and does not cover.
 (version 1)
 (deny default)
 (allow process-exec)
 (allow process-fork)
-(allow file-read* (subpath "/"))
-(allow file-write* (subpath "/tmp") (subpath "/var/tmp"))
-(allow network-inbound)
-(allow network-outbound (remote ip "localhost:*"))
-(allow network-outbound (remote ip "127.0.0.1:*"))
-(deny network-outbound)
+(allow signal)
+(allow file-read*)
+(allow file-write* (subpath "/tmp") (subpath "/private/tmp") (subpath "/var/tmp") (subpath "/private/var/tmp") (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr"))
+(allow network-inbound (local ip "localhost:*"))
+(allow network-outbound (remote ip "localhost:8899"))
+(allow network-outbound (remote ip "127.0.0.1:8899"))
+(allow mach-lookup)
+(allow sysctl-read)
+(allow system-socket)
