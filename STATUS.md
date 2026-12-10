@@ -68,7 +68,8 @@ is waiting on anyone; the open items below need a human account or hardware.
 - Hall monitor precision and recall are not measured, so no numbers are claimed.
 - The full macOS suite is informational. The Intel job failed with exit 2 at
   commit `8d12a20`, and the log is not readable without admin rights. The
-  seatbelt step on the same job passed.
+  seatbelt step on the same job passed. It passed again at `e6d214f`, so the
+  failure looks intermittent.
 
 ## Next
 

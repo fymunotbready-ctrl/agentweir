@@ -33,7 +33,9 @@ Last updated: 2026-12-10.
   on macOS 15 runners.
 - The full macOS suite is informational. The Intel job failed with exit 2 at
   commit `8d12a20`. The job log returns 403 without admin rights, so the failing
-  check is not known. The seatbelt step on the same job passed.
+  check is not known. The seatbelt step on the same job passed. The suite passed
+  again at `e6d214f` (run 48541565156) on both macOS runners, so the failure
+  looks intermittent.
 - Docker quickstart and compose: not run (Docker is unavailable in the build
   environment).
 - Postgres path for the cloud API: not run (SQLite only).

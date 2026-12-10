@@ -13,7 +13,9 @@ exist yet. `docs/VERIFIED.md` says this instead of quoting a made-up figure.
 `8d12a20` (run 48539080599). The job log returns 403 without admin rights, so
 the failing check is not known. The seatbelt step on the same job passed. The
 step stays `continue-on-error: true` and is not a pass; do not read a green run
-as macOS suite evidence until this is fixed.
+as macOS suite evidence until this is fixed. It passed again at `e6d214f` (run
+48541565156) on both macOS runners, so the failure looks intermittent, not
+permanent.
 
 ## Environment limits
 
