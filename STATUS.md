@@ -4,8 +4,9 @@ Last updated: 2026-12-10
 
 ## Current milestone
 
-Release v0.4.0 is prepared on `main`; the version, changelog and install pins are
-set. The latest tag is still `v0.3.0` until its tag is pushed. It holds signed
+v0.4.0 is published: https://github.com/fymunotbready-ctrl/agentweir/releases/tag/v0.4.0.
+The version, changelog and install pins are set, and the four tarballs plus
+`SHA256SUMS` were verified against the downloaded files. It holds signed
 policy bundles, offline evidence bundles, the CI gate, timeline, fleet report,
 offline licence lines, retention/export and macOS seatbelt confinement. Launch steps are in `docs/LAUNCH.md`. No code item
 is waiting on anyone; the open items below need a human account or hardware.
@@ -51,8 +52,8 @@ is waiting on anyone; the open items below need a human account or hardware.
 - Independent security review: not booked.
 - Live LLM key for a real agent run: optional and not available.
 - M6 target framework list from design partners: not received.
-- Launch actions that need the account owner: cut the next tag, publish the
-  GitHub release, enable Pages from `/site`, record the demo and post.
+- Launch actions that need the account owner: enable Pages from `/site`, record
+  the demo and post. The v0.4.0 release is already published.
 
 ## Known gaps
 
@@ -73,7 +74,7 @@ is waiting on anyone; the open items below need a human account or hardware.
 
 ## Next
 
-Follow `docs/LAUNCH.md`: cut the next tag, publish the release, enable Pages,
-record the demo, then post. The Linux gate, both macOS seatbelt checks and the
+Follow `docs/LAUNCH.md`: enable Pages, record the demo, then post. The v0.4.0
+release is already published and verified. The Linux gate, both macOS seatbelt checks and the
 other CI jobs are green; the informational macOS suite has one open Intel
 failure that does not block the launch.

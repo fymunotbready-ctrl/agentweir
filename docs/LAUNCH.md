@@ -16,12 +16,13 @@ Done and in `main`:
 - `install.sh`, the release workflow, the Homebrew formula template, and the
   landing page at `site/index.html`.
 - This launch kit, `docs/DEMO_SCRIPT.md`, `FINAL_REPORT.md` and `STATUS.md`.
+- The v0.4.0 release is published at
+  https://github.com/fymunotbready-ctrl/agentweir/releases/tag/v0.4.0 with four
+  tarballs and `SHA256SUMS`. The checksums match the downloaded files and the
+  Linux x86_64 binary reports 0.4.0. `install.sh` now fetches v0.4.0.
 
 Still needs the account owner:
 
-- Push the `v0.4.0` tag. The version, changelog and install pins are already set
-  on `main`. Until the release workflow finishes, `install.sh` fetches `v0.3.0`,
-  which does not contain the current commands.
 - Enable GitHub Pages from `main` and `/site`, then check the page.
 - Record the 60-90 second demo and upload it.
 - Post the launch text below.
@@ -54,7 +55,7 @@ The repository is public now.
 
 1. A tagged release with Linux x86_64/arm64 and macOS binaries, plus
    `SHA256SUMS`, so `install.sh` works. GitHub Releases is free and can be created
-   from the phone browser. `v0.4.0` is prepared; `v0.3.0` is the old release.
+   from the phone browser. `v0.4.0` is published; `v0.3.0` is the old release.
 2. `README.md` with the 60-second demo, the honest limits block, and the
    comparison link. Done.
 3. One recording, 60–90 seconds, following `docs/DEMO_SCRIPT.md` exactly. Terminal

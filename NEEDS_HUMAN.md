@@ -2,9 +2,11 @@
 
 Items requiring human accounts/decisions. Never attempted by the agent.
 
-- Next release: push tag `v0.4.0`. The version and install pins are set on
-  `main`; the release workflow builds the binaries and `SHA256SUMS`. Until then,
-  `install.sh` fetches `v0.3.0`, which does not contain the current commands.
+- Release: v0.4.0 is published at
+  https://github.com/fymunotbready-ctrl/agentweir/releases/tag/v0.4.0. Its four
+  tarballs and `SHA256SUMS` were checked against the downloaded files, and the
+  Linux x86_64 binary reports 0.4.0. `install.sh` now fetches v0.4.0. No next
+  release is planned yet.
 - GitHub Pages: enable it from `main` and `/site`. Do not publish `/docs`.
 - Demo recording and launch posts: follow `docs/LAUNCH.md`.
 - GitHub OAuth app: create at github.com/settings/developers, set GITHUB_CLIENT_ID/SECRET/REDIRECT. Steps: docs/GITHUB_OAUTH_SETUP.md.
