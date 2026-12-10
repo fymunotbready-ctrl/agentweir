@@ -2,6 +2,10 @@
 
 ## 0.4.0 - 2026-12-10
 
+- The Homebrew formula declares the real licence, `FSL-1.1-MIT`, instead of
+  `MIT`. The template and the checked-in formula both carry it, so the tap
+  cannot publish a false licence.
+
 Highlights: macOS seatbelt confinement on arm64 and Intel, offline evidence
 bundles with Python and Node verifiers, signed policy bundles, the CI gate,
 timeline, fleet report, offline licence lines, retention/export, and docs that

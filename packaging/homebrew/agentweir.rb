@@ -7,7 +7,7 @@ class Agentweir < Formula
   homepage "https://github.com/fymunotbready-ctrl/agentweir"
   url "https://github.com/fymunotbready-ctrl/agentweir/archive/refs/tags/v0.3.0.tar.gz"
   sha256 "b54aca21e32fc7fe652c41f28a4b71e9c3f53b10a5267b887a8480c78dc0c5c3"
-  license "MIT"
+  license "FSL-1.1-MIT"
   version "0.3.0"
 
   def install
