@@ -8,10 +8,12 @@
 // namespace to anywhere else, so ignoring proxy settings, using raw sockets or
 // calling connect() directly all fail with ENETUNREACH.
 //
-// What this deliberately does NOT do: confine files, processes or AF_UNIX
-// sockets (filesystem Unix sockets are shared between namespaces), inspect
-// HTTPS, or defend against a command that kills its own relay - killing it
-// loses the network but cannot regain it. See README.md and docs/capture.md.
+// What this deliberately does NOT do: confine processes or AF_UNIX sockets
+// (filesystem Unix sockets are shared between namespaces), inspect HTTPS, or
+// defend against a command that kills its own relay - killing it loses the
+// network but cannot regain it. Filesystem writes are confined separately and
+// best-effort via Landlock on Linux 5.13+ (current dir, /tmp, /dev); see
+// README.md. See README.md and docs/capture.md.
 #pragma once
 #include <cerrno>
 #include <cstddef>

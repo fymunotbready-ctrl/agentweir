@@ -402,7 +402,7 @@ What this does and does not cover, precisely:
   respect and weaker in the others. See `docs/macos-confinement.md`.
 
 ## What it does NOT do (read this)
-- **By default it is not a sandbox.** Plain `run` works by setting proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it (Node's built-in fetch ignores proxy variables by default). `run --confine` closes that hole for the network on Linux, and on macOS with a seatbelt profile checked on arm64 and Intel in CI. In both cases nothing else is confined. Files and processes are not confined.
+- **By default it is not a sandbox.** Plain `run` works by setting proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it (Node's built-in fetch ignores proxy variables by default). `run --confine` closes that hole for the network on Linux, and on macOS with a seatbelt profile checked on arm64 and Intel in CI. On Linux 5.13+ it also applies a best-effort Landlock policy that allows writes only in the current directory, /tmp and /dev (reads and execution work everywhere); a kernel without Landlock leaves network confinement in place. Files and processes are otherwise not confined.
 - HTTPS content is not inspected: it sees the host and port, not URLs, verbs or bodies.
 - IPv6 literals, user-info URLs and non-HTTP protocols are rejected, not supported.
 - The audit log detects edits, deletions, reordering and removed rotated files, but someone with full write access can rebuild the whole chain or cut off the end unless you hold a signed checkpoint somewhere they cannot write. See `docs/log-threat-model.md`.

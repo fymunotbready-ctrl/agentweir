@@ -128,11 +128,16 @@ exactly as before.
   `ENETUNREACH` (to the host's own loopback it can be `ECONNREFUSED`, because the
   namespace's loopback is real but empty). Raw sockets, DNS calls and libraries
   that ignore proxy variables get the same answer.
-- **Not covered:** files, processes and signals; filesystem Unix sockets, which
-  are shared between namespaces, so a host service listening on one is still
-  reachable; the command may kill its relay (losing the network, not gaining a
-  route); a command that tunnels traffic through an *allowed* host is still
-  allowed to that host; HTTPS content is still not inspected.
+- **Filesystem (best-effort, Linux 5.13+):** when Landlock is available, writes
+  are allowed only in the current directory, /tmp and /dev; reads and execution
+  work everywhere. A kernel without Landlock leaves this unconfined. Landlock
+  does not cover processes, signals or Unix sockets, which are shared between
+  namespaces, so a host service listening on one is still reachable.
+- **Not covered:** files outside the write allowlist, processes and signals;
+  filesystem Unix sockets (shared between namespaces); the command may kill its
+  relay (losing the network, not gaining a route); a command that tunnels traffic
+  through an *allowed* host is still allowed to that host; HTTPS content is
+  still not inspected.
 - The command appears as uid 0 inside its namespace (mapped to your uid
   outside), because that is what lets the namespace be configured at all. It has
   `CAP_NET_ADMIN` in its own namespace and cannot create a route out of it.

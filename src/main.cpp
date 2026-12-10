@@ -595,9 +595,12 @@ static int usage() {
                "  --session ID --agent NAME --rotate-bytes N --keep N\n"
                "Capture: run --watch DIR records file creates, edits and deletions there.\n"
                "Kernel confinement: run --confine (Linux) puts the command in its own network\n"
-               "namespace where the only route is a loopback relay to the proxy. On macOS it\n"
-               "applies a seatbelt profile that allows outbound only to the proxy port; that\n"
-               "path is experimental and not yet tested on real hardware.\n";
+               "namespace where the only route is a loopback relay to the proxy. On Linux 5.13+\n"
+               "it also applies a best-effort Landlock policy that allows writes only in the\n"
+               "current directory, /tmp and /dev (reads and execution work everywhere);\n"
+               "a kernel without Landlock leaves the command running with network confinement\n"
+               "only. On macOS it applies a seatbelt profile that allows outbound only to\n"
+               "the proxy port; that path is experimental and not yet tested on real hardware.\n";
   return 2;
 }
 

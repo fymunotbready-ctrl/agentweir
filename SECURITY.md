@@ -13,15 +13,19 @@ yet. Bug reports and honest feedback are welcome via GitHub issues.
   answering the proxy CONNECT/HTTP request with a refusal.
 - `run --confine` on Linux puts the command in a new user+network namespace
   whose only interface is loopback, so ignoring proxy settings, raw sockets or
-  direct `connect()` fail in the kernel with `ENETUNREACH`.
+  direct `connect()` fail in the kernel with `ENETUNREACH`. On Linux 5.13+ it
+  also applies a best-effort Landlock policy that allows writes only in the
+  current directory, /tmp and /dev (reads and execution work everywhere). A
+  kernel without Landlock keeps network confinement only.
 - `run --confine` on macOS applies a seatbelt profile through
   `/usr/bin/sandbox-exec` so outbound connections reach only the proxy port.
   This is checked on macOS arm64 and Intel in CI.
 
 It does **not** claim to:
 
-- Be a filesystem, process or syscall sandbox. `--confine` confines network
-  reachability only.
+- Be a process or syscall sandbox. `--confine` confines network reachability
+  always and, on Linux 5.13+, writes via best-effort Landlock. Files can still
+  be read and executed everywhere.
 - Inspect HTTPS content (it sees host:port, not payloads).
 - Defend against a command that kills its own relay (it loses the network, it
   cannot regain it).
