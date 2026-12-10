@@ -1,6 +1,6 @@
 # Launch kit (zero budget, phone only)
 
-Operational checklist for shipping v0.3 publicly with no money, no card and no
+Operational checklist for shipping v0.4.0 publicly with no money, no card and no
 laptop. Strategy and competitor analysis: `docs/COMPARISON.md`. Every hosting
 option below has a free tier that does not require a payment card at signup.
 
@@ -19,10 +19,9 @@ Done and in `main`:
 
 Still needs the account owner:
 
-- Cut the next tag (for example `v0.4.0`). The latest release is `v0.3.0`, which
-  does not contain the commands added after it. `install.sh` fetches the latest
-  release, so the install one-liner shows the old feature set until the new
-  release exists.
+- Push the `v0.4.0` tag. The version, changelog and install pins are already set
+  on `main`. Until the release workflow finishes, `install.sh` fetches `v0.3.0`,
+  which does not contain the current commands.
 - Enable GitHub Pages from `main` and `/site`, then check the page.
 - Record the 60-90 second demo and upload it.
 - Post the launch text below.
@@ -55,7 +54,7 @@ The repository is public now.
 
 1. A tagged release with Linux x86_64/arm64 and macOS binaries, plus
    `SHA256SUMS`, so `install.sh` works. GitHub Releases is free and can be created
-   from the phone browser. The next tag is the one to ship; `v0.3.0` is old.
+   from the phone browser. `v0.4.0` is prepared; `v0.3.0` is the old release.
 2. `README.md` with the 60-second demo, the honest limits block, and the
    comparison link. Done.
 3. One recording, 60–90 seconds, following `docs/DEMO_SCRIPT.md` exactly. Terminal

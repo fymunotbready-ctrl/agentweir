@@ -4,10 +4,10 @@ Last updated: 2026-12-10
 
 ## Current milestone
 
-Launch candidate. The latest tag is `v0.3.0`. `main` also holds the feature set
-planned for the next release: signed policy bundles, offline evidence bundles,
-the CI gate, timeline, fleet report, offline licence lines, retention/export and
-macOS seatbelt confinement. Launch steps are in `docs/LAUNCH.md`. No code item
+Release v0.4.0 is prepared on `main`; the version, changelog and install pins are
+set. The latest tag is still `v0.3.0` until its tag is pushed. It holds signed
+policy bundles, offline evidence bundles, the CI gate, timeline, fleet report,
+offline licence lines, retention/export and macOS seatbelt confinement. Launch steps are in `docs/LAUNCH.md`. No code item
 is waiting on anyone; the open items below need a human account or hardware.
 
 ## Done

@@ -33,7 +33,7 @@ Time on a clean container: ~8 minutes (measured on gVisor Linux VM).
 
 - Homebrew tap: not published yet (see RELEASING.md step 5).
 - Docker: image builds from source; `examples/docker-compose.yml` for strong enforcement.
-- GitHub Action: `actions/agent-scan@v0.3.0` for config scanning, and `actions/agent-gate@v0.3.0` to fail a job whose audit log contradicts the approved policy. `main` also carries the next release's features; pin a tag for a repeatable install.
+- GitHub Action: `actions/agent-scan@v0.4.0` for config scanning, and `actions/agent-gate@v0.4.0` to fail a job whose audit log contradicts the approved policy. Pin a tag for a repeatable install.
 
 ## CI
 

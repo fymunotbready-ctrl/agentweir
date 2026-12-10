@@ -2,9 +2,9 @@
 
 Items requiring human accounts/decisions. Never attempted by the agent.
 
-- Next release: push a tag (for example `v0.4.0`) so the release workflow builds
-  the binaries and `SHA256SUMS`. Until then, `install.sh` fetches `v0.3.0`, which
-  does not contain the commands added after it.
+- Next release: push tag `v0.4.0`. The version and install pins are set on
+  `main`; the release workflow builds the binaries and `SHA256SUMS`. Until then,
+  `install.sh` fetches `v0.3.0`, which does not contain the current commands.
 - GitHub Pages: enable it from `main` and `/site`. Do not publish `/docs`.
 - Demo recording and launch posts: follow `docs/LAUNCH.md`.
 - GitHub OAuth app: create at github.com/settings/developers, set GITHUB_CLIENT_ID/SECRET/REDIRECT. Steps: docs/GITHUB_OAUTH_SETUP.md.

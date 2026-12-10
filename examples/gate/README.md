@@ -23,7 +23,7 @@ Roll your own in CI by gating the log your agent actually produced:
 
 ```yaml
 - run: ./agentweir run --policy policy.conf --log audit.jsonl -- your-agent ...
-- uses: fymunotbready-ctrl/agentweir/actions/agent-gate@v0.3.0
+- uses: fymunotbready-ctrl/agentweir/actions/agent-gate@v0.4.0
   with:
     log: audit.jsonl
     policy: policy.conf

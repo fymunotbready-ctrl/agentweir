@@ -2,7 +2,7 @@
 
 ## Status
 
-agentweir is an early prototype (v0.3). It has **not** been independently
+agentweir is an early prototype (v0.4.0). It has **not** been independently
 security-reviewed or audited. Do not rely on it to protect anything valuable
 yet. Bug reports and honest feedback are welcome via GitHub issues.
 

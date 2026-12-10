@@ -8,7 +8,7 @@
 
 ![ci](https://github.com/fymunotbready-ctrl/agentweir/actions/workflows/ci.yml/badge.svg)
 
-> **Status: early prototype (v0.3). Not security-reviewed and not audited. Do not rely on it to protect anything valuable yet.** Bug reports and honest feedback are very welcome: open an issue.
+> **Status: early prototype (v0.4.0). Not security-reviewed and not audited. Do not rely on it to protect anything valuable yet.** Bug reports and honest feedback are very welcome: open an issue.
 
 Records which servers a program connects to, helps you turn that record into an allowlist, and blocks everything else. Built for AI agents and coding assistants; works with any program that respects proxy settings.
 
@@ -24,7 +24,7 @@ Linux (x86_64 or arm64) and macOS (Apple silicon or Intel). The script downloads
 ```
 curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh
 ```
-Pin a release with `AGENTWEIR_VERSION=v0.3.0`; install without sudo with `PREFIX=$HOME/.local`. It needs `curl`, `tar` and `sha256sum` or `shasum`. Read `install.sh` before piping it into a shell, as with any installer.
+Pin a release with `AGENTWEIR_VERSION=v0.4.0`; install without sudo with `PREFIX=$HOME/.local`. It needs `curl`, `tar` and `sha256sum` or `shasum`. Read `install.sh` before piping it into a shell, as with any installer.
 
 ### From source
 
@@ -113,7 +113,7 @@ docker compose logs proxy      # look for BLOCKED
 ### GitHub Action: scan agent and MCP configs on every pull request
 ```yaml
 - uses: actions/checkout@v4
-- uses: fymunotbready-ctrl/agentweir/actions/agent-scan@v0.3.0   # pin a release tag
+- uses: fymunotbready-ctrl/agentweir/actions/agent-scan@v0.4.0   # pin a release tag
   with:
     path: .
     fail-on-high: true
@@ -225,7 +225,7 @@ re-raises the exit code instead of swallowing it:
 - uses: actions/checkout@v4
 - run: make
 - run: ./agentweir run --policy policy.conf --log audit.jsonl -- your-agent ...
-- uses: ./actions/agent-gate   # or fymunotbready-ctrl/agentweir/actions/agent-gate@v0.3.0
+- uses: ./actions/agent-gate   # or fymunotbready-ctrl/agentweir/actions/agent-gate@v0.4.0
   with:
     log: audit.jsonl
     policy: policy.conf

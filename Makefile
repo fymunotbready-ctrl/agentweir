@@ -1,9 +1,9 @@
 CXX ?= g++
 # The version printed by `agentweir version`. Release builds pass the tag:
-#   make VERSION=0.3.0
+#   make VERSION=0.4.0
 # A release whose binary reports a different version than its tag is a lie, so
 # the release workflow fails the build when the two disagree.
-VERSION ?= 0.3.0
+VERSION ?= 0.4.0
 DEFS = -DAGENTWEIR_VERSION=\"$(VERSION)\"
 CXXFLAGS = -std=c++17 -O2 -Wall -Wextra -Wpedantic -D_FORTIFY_SOURCE=2 -fstack-protector-strong -fPIE $(DEFS)
 LDFLAGS = -pthread

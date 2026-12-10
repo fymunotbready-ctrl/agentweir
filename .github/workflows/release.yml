@@ -1,5 +1,5 @@
 name: release
-# Push a tag like v0.3.0 to build binaries for Linux x86_64, Linux arm64,
+# Push a tag like v0.4.0 to build binaries for Linux x86_64, Linux arm64,
 # macOS arm64 and macOS x86_64 (Intel), publish them with SHA-256 checksums,
 # and create a release.
 on:
@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release tag (e.g. v0.3.0)"
+        description: "Release tag (e.g. v0.4.0)"
         required: true
-        default: "v0.3.0"
+        default: "v0.4.0"
         type: string
 permissions:
   contents: read
