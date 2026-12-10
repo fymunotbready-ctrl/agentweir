@@ -14,6 +14,11 @@ written inside `#ifdef __APPLE__`, so a Linux build never checks it. Nothing
 below is verified on real hardware yet. Treat it as experimental until the
 checks in "What to test on a Mac" pass and are recorded.
 
+The macOS CI job has also never run: GitHub does not start it, because the
+account's Actions billing is blocked ("recent account payments have failed or
+your spending limit needs to be increased"). So CI has not compiled this branch
+either. See `NEEDS_HUMAN.md`.
+
 The profile text itself is checked on every OS: `agentweir confine-profile`
 prints it, and `tests/test_phase3.py` asserts that it starts at deny-by-default
 and has exactly two outbound rules, both for the proxy port. That shows the
