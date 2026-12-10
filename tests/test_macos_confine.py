@@ -19,6 +19,14 @@ TMP = tempfile.mkdtemp(prefix="aw-mac-")
 passed = failed = 0
 
 
+def annotate(msg):
+    """Publish a failure as a GitHub annotation, because a job log needs a
+    token to read while annotations do not."""
+    if os.environ.get("GITHUB_ACTIONS"):
+        one = " ".join(str(msg).split())[:1200]
+        print("::error title=macOS confinement::" + one.replace("%", "%25").replace("\r", ""))
+
+
 def check(name, cond, detail=""):
     global passed, failed
     if cond:
@@ -27,6 +35,7 @@ def check(name, cond, detail=""):
     else:
         failed += 1
         print("FAIL", name, detail)
+        annotate(name + ": " + detail)
 
 
 if sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK):
