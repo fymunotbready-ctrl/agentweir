@@ -36,6 +36,7 @@ test: asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_log.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_phase2.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_phase3.py ./agentweir-asan
+	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_landlock.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_m2.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_evidence.py ./agentweir-asan
 	ASAN_OPTIONS=detect_leaks=0 python3 tests/test_policy_bundle.py ./agentweir-asan

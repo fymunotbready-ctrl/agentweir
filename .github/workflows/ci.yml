@@ -84,6 +84,14 @@ jobs:
         run: make test
       - name: Fuzz (Linux arm64)
         run: make fuzz
+  landlock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make
+      - name: Landlock filesystem confinement (Linux 5.13+)
+        run: python3 tests/test_landlock.py ./agentweir
   getting-started:
     runs-on: ubuntu-latest
     steps:
