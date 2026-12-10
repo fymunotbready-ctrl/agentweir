@@ -9,15 +9,19 @@ still cannot reach another host.
 
 ## Honest status
 
-**This path has not been compiled or run by the person who wrote it.** It is
-written inside `#ifdef __APPLE__`, so a Linux build never checks it. Nothing
-below is verified on real hardware yet. Treat it as experimental until the
-checks in "What to test on a Mac" pass and are recorded.
+**It compiles on macOS, but no confined run has happened yet.** In CI run
+48513025178 on `macos-latest` (arm64), the Build step and the full test suite
+passed, so the `#ifdef __APPLE__` code compiles and runs its tests on a real
+Apple toolchain. What is **not** verified: a `run --confine` with real traffic,
+the seatbelt policy actually stopping a connection, and any Intel Mac.
+`macos-15-intel` does not start at all because the account's Actions billing is
+blocked ("recent account payments have failed or your spending limit needs to
+be increased"). Treat the enforcement as experimental until the checks in "What to
+test on a Mac" pass.
 
-The macOS CI job has also never run: GitHub does not start it, because the
-account's Actions billing is blocked ("recent account payments have failed or
-your spending limit needs to be increased"). So CI has not compiled this branch
-either. See `NEEDS_HUMAN.md`.
+Before that CI run, one compile problem was found by hand and fixed: the Linux
+`cmd_run_confined` function was never called on macOS, so `-Wunused-function`
+would fire; it is now behind `#ifndef __APPLE__`.
 
 The profile text itself is checked on every OS: `agentweir confine-profile`
 prints it, and `tests/test_phase3.py` asserts that it starts at deny-by-default
@@ -78,8 +82,8 @@ output. Each numbered item is a question the current tests cannot answer.
    make
    make test
    ```
-   The macOS branch has never been compiled. A build error here is the first
-   thing to report.
+   This already passes on arm64 in CI (`macos-latest`). Still worth running on
+   Intel and on the macOS version you use.
 
 2. **The profile is accepted by sandbox-exec.**
    ```

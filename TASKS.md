@@ -50,7 +50,7 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 
 ## Phase 9: Commercial gaps (from `docs/ZENITY_AND_GAPS.md`)
 - [x] 9.1 Offline-verifiable evidence bundle: `evidence LOG --bundle ZIP` with `verify.py` and a matching `verify.js`, README, and 130 checks
-- [ ] 9.2 Enforcement that does not depend on the agent cooperating (macOS seatbelt) — built and checked on Linux for the profile text, but the macOS run has not been compiled or tested on real hardware. Steps: `docs/macos-confinement.md`
+- [ ] 9.2 Enforcement that does not depend on the agent cooperating (macOS seatbelt) — built; the profile text is checked on Linux, and the macOS arm64 build plus full test suite pass in CI (run 48513025178). Not yet exercised as a real confined run; Intel is blocked by the Actions billing. Steps: `docs/macos-confinement.md`
 - [x] 9.3 Local step-level timeline with causal links (`timeline --json`, 68 checks, published schema in `docs/timeline.schema.json`)
 - [x] 9.4 Signed, diffable policy bundles (`policy keygen` / `sign` / `verify` / `diff`, Ed25519, 47 checks)
 - [x] 9.5 Evidence as a merge blocker (`gate LOG --policy P` as a CI step)

@@ -28,7 +28,7 @@ on a row.
 |---|---|---|---|---|
 | Everything not in the policy is denied, and a block prints a reason | GOVERN 1.2 | LLM06 | Evidenced | `test_agentweir.py` (76) |
 | On Linux, `run --confine` makes the network limit kernel-enforced, so ignoring proxy settings does not help | MANAGE 1.3 | LLM05, LLM06 | Evidenced | `test_phase3.py` (62, also TSan) |
-| On macOS, `run --confine` applies a seatbelt profile that allows outbound only to the proxy port, with no unconfined fallback | MANAGE 1.3 | LLM05, LLM06 | **Not covered yet** | Profile text only (`test_phase3.py`, 14 checks); the seatbelt run is not compiled or tested on a Mac. See `docs/macos-confinement.md` |
+| On macOS, `run --confine` applies a seatbelt profile that allows outbound only to the proxy port, with no unconfined fallback | MANAGE 1.3 | LLM05, LLM06 | **Not covered yet** | Profile text (`test_phase3.py`, 14 checks); compiles and passes the full suite on `macos-latest` (arm64, CI run 48513025178), but no confined run with real traffic, and Intel did not run. See `docs/macos-confinement.md` |
 | The log is a hash chain: an edit, deletion, reordering or removed segment is detected | GOVERN 1.5 | — | Evidenced | `test_log.py` (37) |
 | A signed checkpoint makes truncation of the newest records visible | GOVERN 1.5 | — | Evidenced | `test_log.py` (37) |
 | A third party checks a bundle offline with `verify.py` or `verify.js`, without AgentWeir | MEASURE 3.1 | — | Evidenced | `test_evidence.py` (130) |

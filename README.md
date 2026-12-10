@@ -355,8 +355,9 @@ Three processes write one chain; the script ends by running `verify` over it.
 On Linux the mechanism is a network namespace. On macOS it is a seatbelt
 profile applied by `/usr/bin/sandbox-exec`: outbound connections are allowed
 only to the proxy's own port, and the command cannot change the profile. The
-macOS path is written in this tree but **has not been compiled or run on a Mac
-yet**; `docs/macos-confinement.md` says exactly what it covers and lists the
+macOS path **compiles on macOS arm64 in CI** (run 48513025178, `macos-latest`:
+Build and the full test suite pass) but has **not been run with real traffic on a
+Mac yet**; `docs/macos-confinement.md` says exactly what it covers and lists the
 steps to test it. `agentweir confine-profile` prints the profile on any OS.
 
 Everything above relies on the program honouring proxy settings. `--confine`
@@ -482,7 +483,7 @@ push on Linux; run it locally with `make stress`. The confined-path suites skip
 themselves, with the kernel's own reason and exit code 0, on kernels that refuse
 unprivileged user namespaces; a skip is printed, never turned into a pass. CI
 runs `make test` on Linux and macOS and `make confine-tsan` on Linux on every
-push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) has not been tested. macOS seatbelt confinement has not been compiled or run on a Mac; its profile text is checked here, and `docs/macos-confinement.md` lists what to run to verify the rest.
+push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) has not been tested. The macOS seatbelt path compiles and the full test suite passes on `macos-latest` (arm64); it has not been exercised with a real confined run, and `macos-15-intel` does not start because of the account's Actions billing block. Its profile text is checked here, and `docs/macos-confinement.md` lists what to run to verify the rest.
 
 ## Also included
 `examples/delivery/deliver.sh LOG OUTDIR` builds the pack you send to a buyer: report, bundle, host table, timeline, supervisor scan, a README that prints the limits, and a blank invoice template. `examples/retention/` runs `retain` on a timer (cron, systemd, or CI), always dry-running first. `examples/questionnaire/` is a regulated workflow demo: an agent that fills a security questionnaire, three allowed calls that pass `gate`, and one `export_database` call that does not.
