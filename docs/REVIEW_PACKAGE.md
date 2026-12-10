@@ -19,11 +19,13 @@ Needs C++17 compiler + make. No network downloads.
 
 ## How to run tests
 ```
-make test        # 4 python suites, ASan/UBSan
+make test        # 750 checks on Linux under ASan/UBSan; also runs the 10-check
+                 # macOS script on a macOS host, for 760 total
 make fuzz        # policy parser + redaction + audit chain + proxy fuzz
 make stress      # 300 concurrent connections (ASan + TSan)
 make confine-tsan # confined path under TSan
-cd cloud/api && DATABASE_URL="sqlite:///./test_smoke.db" SECRET_KEY="test-secret" python3 -m pytest -q
+python3 tests/test_macos_confine.py ./agentweir   # macOS only: real seatbelt run
+cd cloud/api && DATABASE_URL="sqlite:///./test_smoke.db" SECRET_KEY="test-secret" python3 -m pytest -q   # 42 tests
 cd cloud/web && npm install && npm run build
 python3 tests/test_wording.py
 ```

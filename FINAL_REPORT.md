@@ -1,40 +1,56 @@
 # FINAL_REPORT
 
 ## What works
-- C++ core: policy engine, proxy, confinement (Linux), audit log, redaction, capture, MCP proxy, questionnaire autopilot.
-- M1–M5, M9, launch roadmap Stages 0–4/6/7.
-- Phase 1: positioning cleanup, wording guard test.
-- Phase 2: email/password login + rate limits, API keys, deploy docs, .env.example, smoke script (compose-up not verified: no Docker).
-- Phase 3: policy presets, `wrap`, opt-in auto-push, Node-fetch warning, fake-agent test.
-- Phase 4: `agentweir evidence` HTML/PDF-printable report, FAILED banner on tamper, /reports page.
-- Phase 5: approval reasons + pending count + audit alert, metadata-IP alert severity, webhook env, alerts test.
-- Phase 6: platform honesty docs, agent-evidence GitHub Action.
-- Phase 7: threat model review-ready + assumptions, REVIEW_PACKAGE.md, stress/confine/fuzz recorded.
-- Phase 8: DEMO_SCRIPT.md, refreshed demo data.
+
+- C++ core: policy engine, proxy, Linux network-namespace confinement, macOS
+  seatbelt confinement, audit log, redaction, capture, MCP proxy, questionnaire
+  autopilot.
+- M1-M5, M9 and launch roadmap Stages 0-4/6/7.
+- Phase 1: positioning cleanup and a wording guard test.
+- Phase 2: email/password login with rate limits, API keys, deploy docs,
+  `.env.example`, smoke script.
+- Phase 3: policy presets, `wrap`, opt-in auto-push, Node-fetch warning,
+  fake-agent test.
+- Phase 4: `agentweir evidence` HTML report that prints its limits, a FAILED
+  banner on tamper, and `/reports`.
+- Phase 5: approval reasons, pending count, alert severity, webhook env.
+- Phase 6: platform honesty docs, WSL2 instructions marked untested, evidence
+  upload action.
+- Phase 7: review-ready threat model, review package, stress and fuzz targets.
+- Phase 8: `docs/DEMO_SCRIPT.md`, seeded demo data, landing page.
+- Phase 9: offline evidence bundle with Python and Node verifiers, macOS
+  seatbelt confinement, timeline, signed policy bundles, gate, fleet, licence,
+  retention/export.
 
 ## What was tested
-- `make test`: PASS (ALL M2 TESTS PASSED).
-- `make asan`: PASS.
-- `make tsan`: PASS (confine-tsan 48 passed).
-- `make fuzz`: PASS.
-- `make stress`: ASan 293/300 ok, TSan 300/300 ok, no sanitizer reports.
-- Cloud API pytest: 41 passed.
-- Web build: PASS (routes include /reports).
-- tests/test_wording.py: PASS.
-- tests/test_wrap.py: 5/5 PASS.
-- tests/test_evidence.py: 9/9 PASS.
-- tests/test_alerts.py: 1/1 PASS.
+
+- `make test`: 750 checks on Linux, PASS on 2026-12-10 under ASan/UBSan.
+- `tests/test_macos_confine.py`: 10 checks, PASS on `macos-latest` (arm64) and
+  `macos-15-intel` in CI on commit `4f3ba57` (run 48532435367). A raw socket to
+  1.1.1.1 was denied by the sandbox, a proxied request worked, one `net.confine`
+  record said `confidence: enforced` before `proc.exec`, and the chain verified.
+  Each macOS job also ran the full suite (`make test MACOS_CONFINE=0`).
+- Cloud API pytest: 42 passed on 2026-12-10 (SQLite).
+- Web build: PASS on 2026-12-06; not re-run for this report.
+- `make stress`, `make confine-tsan` and `make fuzz`: last recorded PASS; see
+  `docs/VERIFIED.md`.
+- Wording test, wrap test, evidence test and alert test: included in
+  `make test`; PASS.
 
 ## What was NOT tested
-- Docker compose up (Docker unavailable in this environment).
-- macOS confinement at runtime (compiles only).
-- Windows/WSL2 (untested).
-- Postgres path for cloud API (SQLite only here).
+
+- Docker image and `docker compose up` (no Docker in this environment).
+- macOS versions other than the two CI runners (`macos-latest` and
+  `macos-15-intel`).
+- Postgres path for the cloud API (SQLite only here).
+- Windows and WSL2.
+- A real coding agent against a live model API (no key).
 - Independent security review (not done; no certification claims).
-- Customer discovery / real users (none).
-- Real hosting deployment (not performed).
+- Customer discovery or a paid pilot (none).
 
 ## Blocked
-- 2.4 compose-up runtime verification (no Docker).
-- HUMAN items: GitHub OAuth app, Homebrew tap/token, hosting/domain, security review, trademark, Stripe, M6 framework list, live LLM key.
-EOF
+
+- Compose-up runtime verification needs a Docker-capable runner or a human.
+- HUMAN items: next release tag and GitHub release, GitHub OAuth app, Homebrew
+  tap and token, hosting/domain, security review, trademark, Stripe, the M6
+  framework list, a live LLM key.

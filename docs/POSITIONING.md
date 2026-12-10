@@ -18,8 +18,9 @@ for AI coding agents."**
 - AgentWeir sits between the agent and its tools, applies a default-deny policy,
   asks a human for named risky calls, and writes a tamper-evident log.
 - Demo: a tool call is blocked; one is approved; the log shows both and verifies.
-- Limits: network policy only by default, unless you use `--confine` on Linux.
-  HTTPS content is not inspected. Not independently reviewed; no certification.
+- Limits: network policy only by default, unless you use `--confine` on Linux
+  or macOS. HTTPS content is not inspected. Not independently reviewed; no
+  certification.
 
 ## Claims we will not make, and what to say instead
 
@@ -31,16 +32,16 @@ stop using; right is the tested sentence, and where the test lives.
 | "Intercepts every prompt" | The proxy sees host and port only. Prompt text is recorded only on the MCP path. | "Records MCP tool calls, prompt templates and sampling prompts when the agent goes through the proxy." |
 | "Blocks data leaks" | HTTPS bodies are not inspected. File contents are stored as size and hash, never read. | "Blocks connections to hosts not in the policy, and records file writes by size and hash." |
 | "Zero latency" | No benchmark exists for that claim. | "In-line: one local process, no second service and no extra network hop." |
-| "Mathematically blocks it" / "guarantee" | There is no proof, only a rule and a test set. | "The rule is default-deny, and on Linux the kernel enforces the network limit." |
+| "Mathematically blocks it" / "guarantee" | There is no proof, only a rule and a test set. | "The rule is default-deny, and on Linux the kernel, and on macOS arm64 and Intel seatbelt, enforce the network limit." |
 | "Stops prompt injection" | Nothing detects injected text. | "Limits where an injected instruction can connect, and which tools it can call." |
 | "Finds shadow AI" | No cloud, SaaS or identity connectors. | "Sees the agents that run under it, and nothing else." |
 | "SOC 2 compliant" / "NIST aligned" | No audit, no attestation, no accredited review. | "Maps each claim to NIST AI RMF and OWASP LLM items, and marks the gaps: `docs/COMPLIANCE_MAPPING.md`." |
-| "Enterprise-grade" | Nothing measurable behind it. | "669 checks under sanitizers; not independently reviewed." |
+| "Enterprise-grade" | Nothing measurable behind it. | "760 checks under sanitizers; not independently reviewed." |
 | "Prevents data loss" | A program can tunnel through an allowed host. | "Denies every destination not listed, and shows what was denied." |
 
 ## What it is NOT
 
-- Not a sandbox by default (use `--confine` on Linux for kernel-enforced network).
+- Not a sandbox by default (use `--confine` on Linux or macOS for kernel-enforced network).
 - Not an inspector of HTTPS content (host and port only).
 - Not a prompt-injection detector, and not a data-loss prevention tool.
 - Not independently reviewed or certified.

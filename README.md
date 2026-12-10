@@ -4,7 +4,7 @@
 >
 > AgentWeir records what an AI coding agent connected to, what was blocked, and what a human approved, in a tamper-evident log. It is a default-deny control layer, not a sandbox, and it is not independently security reviewed.
 >
-> **What this does NOT do:** by default `run` relies on proxy env vars (programs that ignore them bypass it; use `--confine` on Linux for kernel enforcement); HTTPS content is not inspected; the audit log detects edits/deletions/reordering but someone with full write access can rebuild or truncate it without a signed checkpoint held elsewhere; `deny_tool` is name filtering; `emit` records agent claims (best_effort), not evidence; not independently security reviewed; no compliance certification. Full list: `docs/KNOWN_LIMITS.md`.
+> **What this does NOT do:** by default `run` relies on proxy env vars (programs that ignore them bypass it; use `--confine` on Linux or macOS for kernel-enforced network); HTTPS content is not inspected; the audit log detects edits/deletions/reordering but someone with full write access can rebuild or truncate it without a signed checkpoint held elsewhere; `deny_tool` is name filtering; `emit` records agent claims (best_effort), not evidence; not independently security reviewed; no compliance certification. Full list: `docs/KNOWN_LIMITS.md`.
 
 ![ci](https://github.com/fymunotbready-ctrl/agentweir/actions/workflows/ci.yml/badge.svg)
 
@@ -39,7 +39,7 @@ sudo apt install g++ make curl
 ```
 xcode-select --install
 ```
-This installs the compiler, `make` and `curl`. (macOS support is expected to work but has not been tested yet. If the build fails, please open an issue with the error.)
+This installs the compiler, `make` and `curl`. macOS arm64 and Intel build and pass the test suite in CI. If the build fails, please open an issue with the error.
 
 **Windows**
 agentweir uses Unix networking and does not build natively on Windows. Use WSL2 (Windows 10/11): open PowerShell as administrator, run `wsl --install`, restart, open the Ubuntu app, then follow the Linux steps above inside it. (Not tested on WSL yet; please report problems.)
@@ -355,10 +355,10 @@ Three processes write one chain; the script ends by running `verify` over it.
 On Linux the mechanism is a network namespace. On macOS it is a seatbelt
 profile applied by `/usr/bin/sandbox-exec`: outbound connections are allowed
 only to the proxy's own port, and the command cannot change the profile. The
-macOS path is **checked on macOS arm64 in CI**: a confined run there shows a raw
-socket to 1.1.1.1 denied by the sandbox while a proxied request still works, and
-the log records `net.confine` as enforced. Intel and other macOS versions are
-untested; `docs/macos-confinement.md` says exactly what it covers and what is
+macOS path is **checked on macOS arm64 and Intel in CI**: a confined run there
+shows a raw socket to 1.1.1.1 denied by the sandbox while a proxied request
+still works, and the log records `net.confine` as enforced. Other macOS
+versions are untested; `docs/macos-confinement.md` says exactly what it covers and what is
 still open. `agentweir confine-profile` prints the profile on any OS.
 
 Everything above relies on the program honouring proxy settings. `--confine`
@@ -395,14 +395,14 @@ What this does and does not cover, precisely:
   an allowed host.
 - The namespace code is the newest part of the tool: treat it as carefully
   tested (62 checks under both ASan/UBSan and ThreadSanitizer, including the
-  text of the macOS profile) rather than audited. The macOS enforcement itself
-  is untested.
+  text of the macOS profile) rather than audited. The macOS enforcement is checked
+  on arm64 and Intel in CI.
 - On macOS, files and processes are not confined and outbound Unix sockets are
   denied as well as network sockets, which is stricter than Linux in that one
   respect and weaker in the others. See `docs/macos-confinement.md`.
 
 ## What it does NOT do (read this)
-- **By default it is not a sandbox.** Plain `run` works by setting proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it (Node's built-in fetch ignores proxy variables by default). `run --confine` closes that hole for the network on Linux, and on macOS with an experimental seatbelt profile that is not yet tested on real hardware; in both cases nothing else is confined. Files and processes are not confined.
+- **By default it is not a sandbox.** Plain `run` works by setting proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it (Node's built-in fetch ignores proxy variables by default). `run --confine` closes that hole for the network on Linux, and on macOS with a seatbelt profile checked on arm64 and Intel in CI. In both cases nothing else is confined. Files and processes are not confined.
 - HTTPS content is not inspected: it sees the host and port, not URLs, verbs or bodies.
 - IPv6 literals, user-info URLs and non-HTTP protocols are rejected, not supported.
 - The audit log detects edits, deletions, reordering and removed rotated files, but someone with full write access can rebuild the whole chain or cut off the end unless you hold a signed checkpoint somewhere they cannot write. See `docs/log-threat-model.md`.
@@ -411,8 +411,8 @@ What this does and does not cover, precisely:
 - Not reviewed by an independent security expert.
 
 ## Tested so far
-750 checks, and which detector each kind of test ran under is listed below rather
-than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
+760 checks (750 in `make test` on Linux, plus the 10-check macOS seatbelt script),
+and which detector each kind of test ran under is listed below rather than implied. 76 end-to-end proxy checks (blocking, bypass attempts, malformed
 input, tampering, restart, monitor mode, run mode), 37 event-log checks
 (rotation, sequence continuity across files, edit/delete/reorder/truncate,
 checkpoints with and without a key, redaction, hostile input), 93 Phase 2 checks (MCP relay and `deny_tool`, malformed and oversized MCP messages, invalid UTF-8,
@@ -471,7 +471,7 @@ independently in Python, not only by our own verifier.
 
 | What ran in this environment | Detectors | Command |
 |---|---|---|
-| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, licences, init templates, gate, timeline, fleet (750 checks) | AddressSanitizer + UBSan | `make test` |
+| proxy, event log, MCP, capture, emit, SDKs, demo, bundles, policy bundles, licences, init templates, gate, timeline, fleet (750 checks on Linux; 760 with the 10-check macOS seatbelt script) | AddressSanitizer + UBSan | `make test` |
 | confined network path (48 checks) | AddressSanitizer + UBSan | `make test` |
 | confined network path (same 62 checks) | ThreadSanitizer | `make confine-tsan` |
 
@@ -484,7 +484,7 @@ push on Linux; run it locally with `make stress`. The confined-path suites skip
 themselves, with the kernel's own reason and exit code 0, on kernels that refuse
 unprivileged user namespaces; a skip is printed, never turned into a pass. CI
 runs `make test` on Linux and macOS and `make confine-tsan` on Linux on every
-push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) has not been tested. The macOS seatbelt path is exercised on `macos-latest` (arm64) by a CI step that runs `run --confine` and checks that a raw socket to 1.1.1.1 is denied and logged as enforced; its profile text is also checked on Linux, and `macos-15-intel` does not start because of the account's Actions billing block. `docs/macos-confinement.md` lists what CI does not cover.
+push, so a runner that blocks namespaces will show that skip there too. Windows (WSL) has not been tested. The macOS seatbelt path is exercised on `macos-latest` (arm64) and `macos-15-intel` by a CI step that runs `run --confine` and checks that a raw socket to 1.1.1.1 is denied and logged as enforced; its profile text is also checked on Linux. Both macOS jobs also ran the full suite and passed on commit `4f3ba57` (CI run 48532435367). `docs/macos-confinement.md` lists what CI does not cover.
 
 ## Also included
 `examples/delivery/deliver.sh LOG OUTDIR` builds the pack you send to a buyer: report, bundle, host table, timeline, supervisor scan, a README that prints the limits, and a blank invoice template. `examples/retention/` runs `retain` on a timer (cron, systemd, or CI), always dry-running first. `examples/questionnaire/` is a regulated workflow demo: an agent that fills a security questionnaire, three allowed calls that pass `gate`, and one `export_database` call that does not.

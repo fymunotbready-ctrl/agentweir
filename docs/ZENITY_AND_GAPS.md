@@ -96,7 +96,7 @@ standard-library Python file that needs nothing of agentweir.
 - Why it wins: this is the one thing a console cannot give you. You can hand it to
   an auditor, a customer, or a court, and they check it themselves.
 
-### 4.2 Enforcement that does not depend on the agent cooperating — **built, unverified on macOS**
+### 4.2 Enforcement that does not depend on the agent cooperating — **built and verified on macOS arm64 and Intel**
 `--confine` gives kernel-enforced network egress on Linux. On macOS it now
 applies a seatbelt profile through `/usr/bin/sandbox-exec`: outbound is allowed
 only to the proxy's loopback port, the child execs the absolute path, the run
@@ -104,17 +104,17 @@ fails closed (exit 2) if the profile cannot be written or sandbox-exec is
 missing, and a `net.confine` record with `confidence: enforced` is written
 before `proc.exec`. `agentweir confine-profile` prints the exact profile on any
 OS, and `tools/macos-confinement.sb` is a copy.
-- AC: met on Linux in `tests/test_phase3.py`, and on macOS arm64 in
-`tests/test_macos_confine.py`, which CI runs on `macos-latest` (green on commit
-`ac8d4a4`): a direct socket to 1.1.1.1 is denied by the sandbox, a proxied
+- AC: met on Linux in `tests/test_phase3.py`, and on macOS arm64 and Intel in
+`tests/test_macos_confine.py`, which CI runs on `macos-latest` and
+`macos-15-intel` (green on commit `4f3ba57`): a direct socket to 1.1.1.1 is denied by the sandbox, a proxied
 request works, exactly one `net.confine` record says `confidence: enforced`
 before `proc.exec`, no `net.connect` exists for 1.1.1.1, and the chain verifies.
 The profile text is checked on every OS (deny by default, exactly two outbound
 rules, both for the proxy port, no wildcard, bad proxy refused). `make test`
-runs the macOS script too when the host is macOS. Not covered: Intel macOS
-(blocked by the account's Actions billing), other macOS versions, and the parts
-of "What to test on a Mac" in `docs/macos-confinement.md` that CI does not
-touch (normal agent work, read-only `/tmp`, MCP and `emit` under the sandbox).
+runs the macOS script too when the host is macOS. Not covered: macOS versions
+other than the two CI runners, and the parts of "What to test on a Mac" in
+`docs/macos-confinement.md` that CI does not touch (normal agent work, read-only
+`/tmp`, MCP and `emit` under the sandbox).
 
 ### 4.3 Local step-level timeline with causal links — **built**
 `agentweir timeline LOG [--json] [--session ID]` orders proc/file/net/MCP
@@ -200,18 +200,21 @@ records), usable as a CI step.
 
 ## 5. The quality bar, stated as numbers
 
-"Much better" is only credible if it is countable. Targets for v0.4:
+"Much better" is only credible if it is countable. Targets for v0.4, with the
+state on 2026-12-10:
 
-- Test count above 300 (currently 669), with the same ASan/UBSan + TSan matrix.
-- **Zero** outbound connections from the tool: a test that runs the whole suite
-  under a network namespace with no route out, and a check in CI that the binary
-  contains no HTTP client symbols.
-- Reproducible build: same source, same compiler flags, same SHA-256, documented.
-- Four-platform matrix in CI: Linux x86_64, Linux arm64, macOS arm64, macOS x86_64.
-- A fuzz target per parser (policy, log records, MCP frames) with a recorded
-  corpus and total CPU-hours in `docs/VERIFIED.md`.
-- Independent verifier implementations in at least two languages (Python, Node),
-  agreeing on chain head for the same fixtures.
+- Test count above 300: **met** (760, with ASan/UBSan and TSan).
+- **Zero** outbound connections from the tool: **not met.** A source review only;
+  there is no no-route test and no binary symbol check.
+- Reproducible build: **not met.** Same source and flags are not yet shown to
+  produce the same SHA-256.
+- Four-platform matrix in CI: **partly met.** Linux x86_64, macOS arm64 and macOS
+  Intel run. Linux arm64 is built by the release workflow but not run in CI.
+- A fuzz target per parser with a recorded corpus and CPU-hours: **partly met.**
+  `make fuzz` covers policy, redaction, audit chain and proxy. No CPU-hour total
+  is recorded.
+- Independent verifier implementations in two languages: **met.** Python and Node
+  agree on chain head for the same fixtures.
 
 ## 6. What "better than Zenity" can and cannot mean
 

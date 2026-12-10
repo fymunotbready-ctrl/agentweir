@@ -9,9 +9,10 @@ still cannot reach another host.
 
 ## Honest status
 
-**Verified on macOS arm64 in CI.** The step `Seatbelt confinement denies a
-direct socket (macOS)` runs `tests/test_macos_confine.py` on `macos-latest`. It
-passed on commit `ac8d4a4`. Inside a confined run:
+**Verified on macOS arm64 and Intel in CI.** The step `Seatbelt confinement
+denies a direct socket (macOS)` runs `tests/test_macos_confine.py` on both
+`macos-latest` (arm64) and `macos-15-intel`. Both passed on commit `4f3ba57`
+(CI run 48532435367). Inside a confined run:
 
 - a raw TCP connection to `1.1.1.1:443` fails with the sandbox's own denial
   (`Operation not permitted`), not a refused port;
@@ -30,10 +31,9 @@ Two bugs were found on the way, both real:
    object. Its failure detail is JSON text now, and a crash is published as an
    annotation.
 
-Still open: Intel (`macos-15-intel` does not start because of the account's
-Actions billing), other macOS versions, and the parts of "What to test on a
-Mac" that CI does not touch (normal agent work, read-only `/tmp`, MCP and
-`emit` under the sandbox).
+Still open: macOS versions other than the two CI runners, and the parts of
+"What to test on a Mac" that CI does not touch (normal agent work, read-only
+`/tmp`, MCP and `emit` under the sandbox).
 
 `make test` runs `tests/test_macos_confine.py` too when the host is macOS, so a
 local build checks seatbelt confinement without CI. On other systems the script
@@ -102,8 +102,8 @@ output. Each numbered item is a question the current tests cannot answer.
    make
    make test
    ```
-   This already passes on arm64 in CI (`macos-latest`). Still worth running on
-   Intel and on the macOS version you use.
+   This passes on both CI runners (`macos-latest` and `macos-15-intel`). Still
+   worth running on the macOS version you use.
 
 2. **The profile is accepted by sandbox-exec.**
    ```
@@ -126,8 +126,8 @@ output. Each numbered item is a question the current tests cannot answer.
    record. `agentweir verify audit.jsonl` must exit 0.
 
 4. **A program that ignores the proxy is still stopped.** This is the point of
-   the item, and CI now runs it on arm64; run it too on Intel and on your
-   macOS version.
+   the item, and CI runs it on arm64 and Intel; run it too on your macOS
+   version.
    ```
    ./agentweir run --confine --policy policy.example.conf --log audit2.jsonl -- \
      python3 -c 'import socket; socket.create_connection(("1.1.1.1", 443), 3)'
@@ -155,8 +155,8 @@ output. Each numbered item is a question the current tests cannot answer.
 8. **The key stems still work under the sandbox.** MCP relay and `emit` inside
    a confined run; check that both records land in the same verified chain.
 
-Items 1, 3 and 4 already pass on arm64 in CI, and items 1 and 4 run in
+Items 1, 3 and 4 pass on arm64 and Intel in CI, and items 1 and 4 run in
 `make test` on a macOS host. Items 2 and 5 to 8 have not been run anywhere yet.
 Send the outputs, the macOS version (`sw_vers`), the CPU type and any denial
 messages to the maintainer. `docs/COMPLIANCE_MAPPING.md` marks the row
-"Evidenced on macOS arm64"; say arm64, not "macOS", until Intel is run.
+"Evidenced on macOS arm64 and Intel".

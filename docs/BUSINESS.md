@@ -174,7 +174,7 @@ use is the product.
 ## 7. The honest answer to "why can't I?"
 
 You can. The constraint is not talent or product — you already built something with
-223 checks, kernel confinement and a verifiable log, which is more than most seed
+760 checks, kernel confinement and a verifiable log, which is more than most seed
 startups have. The constraint is that $500M exits are bought for ARR and trust, and right now
 there is no legal way to bank a customer's money: no entity, no signatory, no card
 rails. That is a paperwork problem with a known fix — a guardian-backed registered

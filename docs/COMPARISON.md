@@ -27,14 +27,14 @@ to have one, and the unit of value is discovered assets or tokens processed.
 
 - No connectors: no AWS, Okta, GitHub org, Salesforce or M365 inventory. It sees
   what runs under it, not what exists across a company.
-- No compliance mappings (SOC 2, ISO 27001), no evidence packs for auditors, no
-  policy library.
+- No SOC 2 or ISO attestation and no policy library. `docs/COMPLIANCE_MAPPING.md`
+  maps our own claims and marks the gaps; it is not an audit.
 - No team, no support line, no 24/7 detection, no brand, no security review, no
   certifications.
 - One maintainer; the test surface is 760 checks (750 on Linux, plus the
   macOS seatbelt check), not a fleet.
-- Kernel confinement on Linux x86_64 and on macOS arm64 only; Intel macOS and
-  Windows are unrun or unsupported (WSL2 instructions, untested).
+- Kernel confinement on Linux x86_64, macOS arm64 and macOS Intel. Linux arm64
+  is built but not run in CI. Windows is unsupported (WSL2 instructions, untested).
 
 Anyone who needs the above should buy one of the products in the table. Saying so
 is cheaper than losing a evaluation.
@@ -54,7 +54,8 @@ is cheaper than losing a evaluation.
    user+network namespaces and on macOS a seatbelt profile, so a program that
    ignores proxy variables still cannot reach the network. Combined with the MCP relay's tool policy, the decision and
    the evidence come from the same place.
-5. **Price and procurement.** Free, MIT, no card, no call.
+5. **Price and procurement.** Free to use inside any organisation under
+   FSL-1.1-MIT, no card, no call.
 6. **Being checkable.** Source, threat model, and every claim in the docs tied to a
    test. In a category selling trust, an auditable small tool can out-trust a
    brochure.

@@ -170,7 +170,7 @@
         </div>
         <div class="card">
           <h3>Optional kernel confinement</h3>
-          <p>On Linux, <code>--confine</code> runs the command in a network namespace where the proxy is the only way out, so ignoring proxy variables no longer bypasses the policy.</p>
+          <p>On Linux, <code>--confine</code> runs the command in a network namespace where the proxy is the only way out. On macOS it applies a seatbelt profile. Ignoring proxy variables no longer bypasses the policy; checked on Linux, macOS arm64 and macOS Intel in CI.</p>
         </div>
       </div>
     </section>
@@ -202,7 +202,7 @@
       <h2>What it does not do</h2>
       <p class="sub">These are not footnotes. They are the reason the tool is small.</p>
       <ul class="limits">
-        <li><strong>Plain <code>run</code> is not a sandbox.</strong> It sets proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it. Use <code>--confine</code> on Linux for kernel-enforced network reachability.</li>
+        <li><strong>Plain <code>run</code> is not a sandbox.</strong> It sets proxy environment variables, so a program that ignores them, or uses raw sockets, bypasses it. Use <code>--confine</code> on Linux or macOS for kernel-enforced network reachability.</li>
         <li><strong>HTTPS content is not inspected.</strong> It sees host and port, not URLs, verbs or bodies.</li>
         <li><strong>The log has a limit.</strong> Someone with full write access can rebuild the whole chain or cut off the end unless you hold a signed checkpoint somewhere they cannot write.</li>
         <li><strong><code>deny_tool</code> is name filtering.</strong> The same capability under a second tool name is not covered.</li>

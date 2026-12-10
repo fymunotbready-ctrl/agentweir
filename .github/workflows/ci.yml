@@ -52,9 +52,8 @@ jobs:
         run: make fuzz
       # The seatbelt check already ran in its own step above, so keep it out of
       # this suite instead of running it twice on the same runner.
-      - name: Full test suite (macOS, informational)
+      - name: Full test suite (macOS)
         if: runner.os == 'macOS'
-        continue-on-error: true
         run: make test MACOS_CONFINE=0
   getting-started:
     runs-on: ubuntu-latest

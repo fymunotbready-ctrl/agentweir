@@ -11,9 +11,12 @@ yet. Bug reports and honest feedback are welcome via GitHub issues.
 - Records which hosts/ports a program connects to and the policy decision.
 - In `enforce` mode, blocks connections to hosts not in the allowlist by
   answering the proxy CONNECT/HTTP request with a refusal.
-- `run --confine` (Linux) puts the command in a new user+network namespace
+- `run --confine` on Linux puts the command in a new user+network namespace
   whose only interface is loopback, so ignoring proxy settings, raw sockets or
   direct `connect()` fail in the kernel with `ENETUNREACH`.
+- `run --confine` on macOS applies a seatbelt profile through
+  `/usr/bin/sandbox-exec` so outbound connections reach only the proxy port.
+  This is checked on macOS arm64 and Intel in CI.
 
 It does **not** claim to:
 
@@ -47,8 +50,9 @@ acknowledge within 7 days.
 
 ## Known limitations / out of scope
 
-- macOS and Windows (WSL) confinement is not implemented; `--confine` errors
-  out cleanly there. See `docs/macos-confinement.md`.
+- Windows (WSL) confinement is not implemented. macOS confinement is
+  implemented and verified on arm64 and Intel; other macOS versions are unrun,
+  and files and processes are not confined. See `docs/macos-confinement.md`.
 - The cloud API stores audit logs server-side; treat the cloud as a trusted
   component and protect its `SECRET_KEY` and database.
 - Policy files are parsed with a small hand-written parser; do not feed

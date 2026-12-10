@@ -1,84 +1,67 @@
 # Threat model (review-ready, pre-review)
 
-This document is a working threat model for agentweir. It is **not** an
-independent security review and makes no compliance claims.
+This is a working threat model for agentweir. It is **not** an independent
+security review and makes no compliance claims.
 
 ## Assets
 
-- The audit log (JSONL) and its hash chain.
-- The allowlist policy (what hosts a wrapped program may reach).
-- The cloud-stored sessions/events and org membership.
-- The proxy listener and its control socket (confined mode).
+- The audit log (JSONL) and its hash chain, plus any signed checkpoint.
+- The allowlist policy, and the public key used to check a signed bundle.
+- Secrets (API keys, tokens) that must not reach the log.
+- Agent tool-call arguments, which may contain customer data.
+- Cloud sessions, events and org membership, when the optional API is used.
 
 ## Trust boundaries
 
-1. Host OS / root. agentweir assumes a non-malicious host. A root attacker
-   defeats everything.
-2. The wrapped command. Treated as untrusted for *network reachability* only.
-   It may attempt to bypass proxy env vars; `--confine` (Linux) blocks that
-   at the kernel. It is not confined for files/processes.
-3. Policy author. Trusted to write a correct allowlist. agentweir does not
-   validate that an allowlist is "safe", only that it is syntactically valid.
-4. Cloud API. Trusted component; enforces data isolation via auth + org membership.
+1. **Host OS / root.** Trusted. A root attacker on the host defeats every
+   control here.
+2. **The wrapped command.** Untrusted for network reachability. It may ignore
+   proxy variables, open raw sockets or dial IP addresses; `--confine` blocks
+   that in the kernel on Linux and with seatbelt on macOS. Files, processes and
+   signals are not confined.
+3. **The policy author.** Trusted to write a correct allowlist. agentweir checks
+   syntax and fail-closed rules, not whether a host is appropriate for the job.
+4. **The cloud API.** Trusted component. It enforces data isolation with auth
+   and org membership. An operator who hosts it must protect its `SECRET_KEY`
+   and database.
+5. **The verifier.** `verify`, `verify.py` and `verify.js` assume the log and
+   checkpoint files are the ones the writer produced. They do not need
+   agentweir, but they do need an untampered verifier binary or script.
 
 ## Threats and mitigations
 
 | Threat | Mitigation | Residual risk |
 |---|---|---|
-| Program ignores proxy env vars | `--confine` network namespace (Linux) | Not available on macOS/Windows |
-| DNS exfiltration via allowed host | None (host-level allowlist) | Subdomain/alias abuse possible |
-| Log tampering | Hash chain linkage | Determined attacker with file write |
-| Shell injection in push/pull | execvp argv, no shell | None known |
-| Org data leakage | require_org_member on all org endpoints | Bugs in new endpoints |
-| Upload DoS (huge file) | 25 MiB cap + 100k event cap | Memory during parse |
-| Confined grandchild pipe stall | non-blocking drain + FD_CLOEXEC | Late grandchild output not captured |
+| Command ignores proxy env vars | `--confine`: network namespace on Linux, seatbelt on macOS arm64 | Intel macOS and Windows unrun or unsupported |
+| Command uses raw sockets or hard-coded IP | Same kernel or seatbelt rule; a direct `connect()` fails | Allowed proxy host can still relay data |
+| DNS exfiltration through an allowed host | Host-level allowlist only | Subdomain and alias abuse possible |
+| Log edit, deletion or reordering | Hash chain and rotation walk | A full rewrite with write access is not detected without a checkpoint |
+| Truncation of the newest records | Signed checkpoint held elsewhere | A checkpoint that is itself rewritten cannot be detected offline |
+| Shell injection in `push`/`pull` | `execvp` with an argv vector, no shell | None known |
+| Org data leakage | `require_org_member` on org-scoped endpoints | A bug in a new endpoint |
+| Upload denial of service | 25 MiB and 100k event caps | Memory use during parse |
+| Confined grandchild pipe stall | Non-blocking drain and `FD_CLOEXEC` | Late grandchild output is not captured |
+| Secret in a tool argument | Pattern redaction before write | Pattern gaps; see `KNOWN_LIMITS.md` |
+| Renamed MCP tool | `deny_tool` name matching | A capability under a new name is not covered |
+| Self-reported event | Labelled `best_effort`; `gate` treats it as a finding | The claim itself cannot be verified |
 
 ## Out of scope
 
-Filesystem sandboxing, process isolation, HTTPS inspection, root attacker,
-side channels, supply-chain of the compiler/toolchain.
-## Known bypasses and limits (draft)
-
-| Limit | Impact | Mitigation |
-|---|---|---|
-| Proxy env-var bypass (plain `run`) | Network bypass | Use `--confine` on Linux |
-| HTTPS not inspected | Host only, no URL/body | Documented; no claim of content filtering |
-| Unix sockets shared under `--confine` | Local service access | Documented |
-| Audit chain rebuild by full-write attacker | Undetectable without checkpoint | Hold signed checkpoint offline |
-| `deny_tool`/`approval_tool` name filtering | Renamed capability bypass | Documented |
-| Redaction pattern gaps | Secret leakage | Pattern matching only; no guarantee |
-| macOS confinement experimental | Weak isolation | Docker recommended |
-| No independent review | Unverified claims | HUMAN: hire reviewer |
-
-## Assets
-- Policy files (rules).
-- Audit logs (tamper-evident records).
-- Secrets (API keys, tokens) that must not leak.
-- Agent tool-call arguments (may contain data).
-
-## Trust boundaries
-- Between the wrapped command and AgentWeir (proxy boundary).
-- Between AgentWeir and the network (policy boundary).
-- Between AgentWeir and the cloud (transport boundary).
-- Between org members (authorization boundary).
-
-## Attacker models
-- Malicious or buggy agent trying to bypass policy (in-scope).
-- Attacker with write access to audit log (detectable via chain, not preventable).
-- Attacker on the same host (out of scope for `--confine`).
-- Malicious policy file (out of scope; do not feed untrusted policies).
-
-## Out of scope
-- Filesystem, process, syscall sandboxing.
-- HTTPS content inspection.
-- Protection against host root.
-- macOS/Windows confinement (experimental/unimplemented).
+- Filesystem, process and syscall sandboxing. `--confine` covers network
+  reachability only.
+- HTTPS content inspection. Host and port only.
+- A malicious host or root attacker.
+- Supply chain of the compiler, libc or release runner.
+- Windows native support. WSL2 instructions exist but are untested.
 
 ## Assumptions
 
-- The host OS and its root account are trusted; agentweir does not defend against a malicious host.
-- The operator writes the policy correctly; agentweir does not validate that an allowlist is "safe", only that it is syntactically valid.
-- `--confine` is Linux-only and requires unprivileged user namespaces (or root).
-- The audit log's hash chain detects edits/deletions/reordering/removed rotated files, but not a full rebuild or truncation without a signed checkpoint held elsewhere.
-- HTTPS content is not inspected.
-- No independent security review has occurred; this document is for reviewer scoping only.
+- The host OS and its root account are trusted.
+- The operator writes the policy correctly. agentweir does not judge whether an
+  allowlist is appropriate.
+- On Linux, `--confine` needs unprivileged user namespaces or root. On macOS it
+  needs `/usr/bin/sandbox-exec`, which Apple has deprecated.
+- The hash chain detects edits, deletions, reordering and removed rotated files,
+  but not a full rebuild or truncation without a checkpoint held elsewhere.
+- HTTPS bodies are not inspected.
+- No independent security review has occurred. This document scopes one.

@@ -16,11 +16,12 @@ make tsan && make confine-tsan
 Cloud: see cloud/api README (pytest). Web: npm run build.
 
 ## Test steps
-- `make test` (183 checks, ASan+UBSan)
+- `make test` (750 checks on Linux, ASan+UBSan; 760 with the macOS script)
 - `make stress` (300 connections, ASan+TSan)
-- `make confine-tsan` (40 checks)
+- `make confine-tsan` (48 checks)
+- `python3 tests/test_macos_confine.py ./agentweir` (macOS seatbelt, 10 checks)
 - `python3 examples/redteam/run.py ./agentweir` (6 scenarios)
-- cloud pytest (12 tests)
+- cloud pytest (42 tests)
 
 ## Questions we want answered
 1. Can the policy engine be bypassed via Host header, DNS rebinding, or IPv6?

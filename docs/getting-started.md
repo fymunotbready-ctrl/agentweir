@@ -25,7 +25,7 @@ Time on a clean container: ~8 minutes (measured on gVisor Linux VM).
 - [ ] Pick an install path (system vs `PREFIX=$HOME/.local`).
 - [ ] Decide enforce vs monitor for the first week (start in monitor).
 - [ ] Review every line of `agentweir suggest` output before enforcing.
-- [ ] Set up `--confine` on Linux CI runners for untrusted agents.
+- [ ] Set up `--confine` on Linux or macOS CI runners for untrusted agents.
 - [ ] Upload logs to the cloud dashboard (optional): `agentweir push`.
 - [ ] Set `AGENTWEIR_TOKEN` for cloud pushes.
 
@@ -33,8 +33,8 @@ Time on a clean container: ~8 minutes (measured on gVisor Linux VM).
 
 - Homebrew tap: not published yet (see RELEASING.md step 5).
 - Docker: image builds from source; `examples/docker-compose.yml` for strong enforcement.
-- GitHub Action: `actions/agent-scan@v0.3.0` for config scanning, and `actions/agent-gate@v0.3.0` to fail a job whose audit log contradicts the approved policy.
+- GitHub Action: `actions/agent-scan@v0.3.0` for config scanning, and `actions/agent-gate@v0.3.0` to fail a job whose audit log contradicts the approved policy. `main` also carries the next release's features; pin a tag for a repeatable install.
 
 ## CI
 
-The workflow `.github/workflows/ci.yml` runs `make`, `make test`, `make stress`, `make confine-tsan` on Linux. A getting-started smoke job is added separately (see below).
+The workflow `.github/workflows/ci.yml` runs `make`, `make test`, `make stress`, `make confine-tsan` and `make fuzz` on Linux. Two macOS jobs run the seatbelt check and the full suite. Separate jobs cover getting-started, compose smoke, the scanner and the gate.

@@ -10,7 +10,7 @@ Scope: branch `freebuff/8ed94890a80dfa69e29fbd04` vs `freebuff-base`.
 1. `orgs.set_member_role` does not prevent removing the last owner; consider guarding.
 2. `org_summary` does N+1 queries over sessions/events; fine at current scale, revisit if orgs grow.
 3. `ensure_schema` is additive only: indexes/constraints declared on an existing table are not added; documented in `docs/`.
-4. `make stress` under ASan is flaky (289-300/300) due to ConnectionResetError under sanitizer overhead; TSan consistently 300/300; no sanitizer reports. Recorded in BLOCKED.md.
+4. `make stress` under ASan was flaky (289-300/300) because the connection cap was 256 while the test opens 300. Raising it to 1024 fixed this; ASan then passed 300/300 across repeated runs.
 5. Cloud API exercised only on SQLite here; Postgres path (race markers) not runtime-tested.
 6. `wrap` still uses `system()`; quoting is now applied, but a future refactor to `execvp` would remove the shell entirely.
 7. Secret redaction is pattern-based; coverage gaps are listed in `docs/KNOWN_LIMITS.md`.

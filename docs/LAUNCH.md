@@ -4,6 +4,30 @@ Operational checklist for shipping v0.3 publicly with no money, no card and no
 laptop. Strategy and competitor analysis: `docs/COMPARISON.md`. Every hosting
 option below has a free tier that does not require a payment card at signup.
 
+## Current state (2026-12-10)
+
+Done and in `main`:
+
+- The CLI and every command in `README.md`, including the evidence bundle, the
+  CI gate, signed policy bundles, timeline, fleet, licence lines and retention.
+- 760 checks: 750 on Linux, plus the 10-check macOS seatbelt script. Both macOS
+  runners (arm64 and Intel) pass the seatbelt check and the full suite.
+- `install.sh`, the release workflow, the Homebrew formula template, and the
+  landing page at `site/index.html`.
+- This launch kit, `docs/DEMO_SCRIPT.md`, `FINAL_REPORT.md` and `STATUS.md`.
+
+Still needs the account owner:
+
+- Cut the next tag (for example `v0.4.0`). The latest release is `v0.3.0`, which
+  does not contain the commands added after it. `install.sh` fetches the latest
+  release, so the install one-liner shows the old feature set until the new
+  release exists.
+- Enable GitHub Pages from `main` and `/site`, then check the page.
+- Record the 60-90 second demo and upload it.
+- Post the launch text below.
+
+Nothing else on this page blocks a launch.
+
 ## What is being launched
 
 The CLI is the product. `agentweir` installs from GitHub Releases, runs locally,
@@ -24,11 +48,13 @@ Change visibility → Public. Read the history first: a commit cannot be made
 private again, so check for keys, personal data and anything else that should
 not be published, and rotate any credential that was ever committed.
 
+The repository is public now.
+
 ## Assets, in order
 
 1. A tagged release with Linux x86_64/arm64 and macOS binaries, plus
    `SHA256SUMS`, so `install.sh` works. GitHub Releases is free and can be created
-   from the phone browser.
+   from the phone browser. The next tag is the one to ship; `v0.3.0` is old.
 2. `README.md` with the 60-second demo, the honest limits block, and the
    comparison link. Done.
 3. One recording, 60–90 seconds, following `docs/DEMO_SCRIPT.md` exactly. Terminal
@@ -45,7 +71,7 @@ not be published, and rotate any credential that was ever committed.
    internal status PDF. Publishing `/docs` would serve all of it from a public
    URL with no undo. The landing page lives in `site/` for that reason; keep
    business material out of `site/` too.
-5. A `v0.3.0` GitHub release note that says what is not done yet.
+5. A release note that says what is not done yet.
 
 ## Free hosting that does not ask for a card
 
@@ -88,8 +114,9 @@ something that runs.
 > I kept reading incident write-ups where the only record of what an agent did was
 > a chat transcript. So I built a small C++ tool that sits in front of an agent's
 > network and MCP traffic: a host allowlist (default deny), an optional
-> kernel-enforced network namespace on Linux, and a hash-chained JSONL log with a
-> signed checkpoint so editing or truncating it is detectable.
+> kernel-enforced network limit on Linux and a seatbelt profile on macOS, and a
+> hash-chained JSONL log with a signed checkpoint so editing or truncating it is
+> detectable.
 >
 > It is one binary, no account, no telemetry, source-available (FSL). `curl | sh` to a blocked
 > request is about fifteen seconds. It does not inspect HTTPS content, it is not a
@@ -136,8 +163,7 @@ registered-business account. No card processor is involved, because none works
 from Nepal.
 3. Send the report even if they do not pay, and ask what would have made it worth
 $5,000. That answer is worth more than the invoice.
-4. Only after three paid packs: build `policy sign/verify/diff` and put the Team
-tier on the site.
+4. Only after three paid packs: put the Team tier on the site.
 
 Do not raise prices, add tiers or write a pricing page before the first wire
 lands. One stranger paying is the only validation that counts.

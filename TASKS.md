@@ -30,7 +30,7 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 ## Phase 5: Approvals and alerts that feel real
 - [x] 5.1 Approval inbox polish: pending count, approve/deny with reason, audit entry for each decision
 - [x] 5.2 Alert rules (blocked metadata-IP attempt, new host first seen, secret pattern redacted) with webhook/email via env config; stub-server tests
-- [x] 5.3 Hall monitor: extend the labelled eval set and report precision/recall honestly in `docs/VERIFIED.md`
+- [ ] 5.3 Hall monitor precision/recall: BLOCKED. The rule output has tests (a flagged log, a clean log, and the follow daemon in `tests/test_agentweir.py`), but there is no labelled eval set, so precision and recall are not measured. `docs/VERIFIED.md` states that; no number is claimed.
 
 ## Phase 6: Platform honesty and reach
 - [x] 6.1 macOS: run what can actually be run; document precisely what was and was not tested
@@ -50,7 +50,7 @@ Source of truth: AGENTWEIR_BUILD.md Section 6. Re-read this file and PROGRESS.md
 
 ## Phase 9: Commercial gaps (from `docs/ZENITY_AND_GAPS.md`)
 - [x] 9.1 Offline-verifiable evidence bundle: `evidence LOG --bundle ZIP` with `verify.py` and a matching `verify.js`, README, and 130 checks
-- [x] 9.2 Enforcement that does not depend on the agent cooperating (macOS seatbelt) — macOS arm64 CI runs `run --confine` and shows a direct socket to 1.1.1.1 denied, a proxied request working, and one `net.confine` record with `confidence: enforced` before `proc.exec` (`tests/test_macos_confine.py`). The profile text is also checked on Linux. Not covered: Intel (Actions billing blocks `macos-15-intel`) and other macOS versions; see `docs/macos-confinement.md`
+- [x] 9.2 Enforcement that does not depend on the agent cooperating (macOS seatbelt) — macOS arm64 CI runs `run --confine` and shows a direct socket to 1.1.1.1 denied, a proxied request working, and one `net.confine` record with `confidence: enforced` before `proc.exec` (`tests/test_macos_confine.py`). The profile text is also checked on Linux. macOS arm64 (`macos-latest`) and Intel (`macos-15-intel`) both pass the seatbelt check and the full suite; CI run 48532435367 on commit `4f3ba57`. Not covered: macOS versions other than the runners; see `docs/macos-confinement.md`
 - [x] 9.3 Local step-level timeline with causal links (`timeline --json`, 68 checks, published schema in `docs/timeline.schema.json`)
 - [x] 9.4 Signed, diffable policy bundles (`policy keygen` / `sign` / `verify` / `diff`, Ed25519, 47 checks)
 - [x] 9.5 Evidence as a merge blocker (`gate LOG --policy P` as a CI step)
