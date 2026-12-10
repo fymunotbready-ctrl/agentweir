@@ -37,7 +37,9 @@ Mac" that CI does not touch (normal agent work, read-only `/tmp`, MCP and
 
 `make test` runs `tests/test_macos_confine.py` too when the host is macOS, so a
 local build checks seatbelt confinement without CI. On other systems the script
-prints SKIP and the check is left out of the recipe.
+prints SKIP and the check is left out of the recipe. CI runs it once, in its own
+step, and passes `MACOS_CONFINE=0` to the macOS `make test` job so the check
+does not run twice.
 
 The profile text itself is checked on every OS: `agentweir confine-profile`
 prints it, and `tests/test_phase3.py` asserts that it starts at deny-by-default
@@ -153,6 +155,8 @@ output. Each numbered item is a question the current tests cannot answer.
 8. **The key stems still work under the sandbox.** MCP relay and `emit` inside
    a confined run; check that both records land in the same verified chain.
 
+Items 1, 3 and 4 already pass on arm64 in CI, and items 1 and 4 run in
+`make test` on a macOS host. Items 2 and 5 to 8 have not been run anywhere yet.
 Send the outputs, the macOS version (`sw_vers`), the CPU type and any denial
-messages to the maintainer. Until then, `docs/COMPLIANCE_MAPPING.md` marks this
-row "Not covered" and no sales text should claim macOS confinement.
+messages to the maintainer. `docs/COMPLIANCE_MAPPING.md` marks the row
+"Evidenced on macOS arm64"; say arm64, not "macOS", until Intel is run.

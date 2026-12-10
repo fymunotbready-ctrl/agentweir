@@ -104,16 +104,17 @@ fails closed (exit 2) if the profile cannot be written or sandbox-exec is
 missing, and a `net.confine` record with `confidence: enforced` is written
 before `proc.exec`. `agentweir confine-profile` prints the exact profile on any
 OS, and `tools/macos-confinement.sb` is a copy.
-- AC: met on Linux in `tests/test_phase3.py`. The macOS half is **not met yet**:
-the `#ifdef __APPLE__` code runs under CI on `macos-latest` (arm64): a direct
-socket to 1.1.1.1 is denied by the sandbox, a proxied request works, and the
-log records `net.confine` as enforced. Intel is blocked by the Actions
-billing, and other macOS versions are untested. The profile text
-is checked on this OS (deny by default, exactly two outbound rules, both for the
-proxy port, no wildcard, bad proxy refused). The enforcement claims — raw
-sockets and hard-coded IPs blocked, `enforced` record, exit 2 with no unconfined
-fallback — need a run on a Mac; `docs/macos-confinement.md` lists the eight
-checks to perform and what to send back.
+- AC: met on Linux in `tests/test_phase3.py`, and on macOS arm64 in
+`tests/test_macos_confine.py`, which CI runs on `macos-latest` (green on commit
+`ac8d4a4`): a direct socket to 1.1.1.1 is denied by the sandbox, a proxied
+request works, exactly one `net.confine` record says `confidence: enforced`
+before `proc.exec`, no `net.connect` exists for 1.1.1.1, and the chain verifies.
+The profile text is checked on every OS (deny by default, exactly two outbound
+rules, both for the proxy port, no wildcard, bad proxy refused). `make test`
+runs the macOS script too when the host is macOS. Not covered: Intel macOS
+(blocked by the account's Actions billing), other macOS versions, and the parts
+of "What to test on a Mac" in `docs/macos-confinement.md` that CI does not
+touch (normal agent work, read-only `/tmp`, MCP and `emit` under the sandbox).
 
 ### 4.3 Local step-level timeline with causal links — **built**
 `agentweir timeline LOG [--json] [--session ID]` orders proc/file/net/MCP

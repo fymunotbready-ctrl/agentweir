@@ -50,10 +50,12 @@ jobs:
       - name: Fuzz parser, redaction, audit chain and proxy (Linux)
         if: runner.os == 'Linux'
         run: make fuzz
+      # The seatbelt check already ran in its own step above, so keep it out of
+      # this suite instead of running it twice on the same runner.
       - name: Full test suite (macOS, informational)
         if: runner.os == 'macOS'
         continue-on-error: true
-        run: make test
+        run: make test MACOS_CONFINE=0
   getting-started:
     runs-on: ubuntu-latest
     steps:
