@@ -7,7 +7,8 @@ Items requiring human accounts/decisions. Never attempted by the agent.
   tarballs and `SHA256SUMS` were checked against the downloaded files, and the
   Linux x86_64 binary reports 0.4.0. `install.sh` now fetches v0.4.0. No next
   release is planned yet.
-- GitHub Pages: enable it from `main` and `/site`. Do not publish `/docs`.
+- GitHub Pages is live at https://fymunotbready-ctrl.github.io/agentweir/
+  (built from `main` and `/site`). Do not publish `/docs`.
 - Demo recording and launch posts: follow `docs/LAUNCH.md`.
 - GitHub OAuth app: create at github.com/settings/developers, set GITHUB_CLIENT_ID/SECRET/REDIRECT. Steps: docs/GITHUB_OAUTH_SETUP.md.
 - Homebrew tap: create repo fymunotbready-ctrl/homebrew-agentweir, set HOMEBREW_TAP_TOKEN. See RELEASING.md.

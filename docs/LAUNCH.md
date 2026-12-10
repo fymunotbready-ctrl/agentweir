@@ -15,6 +15,7 @@ Done and in `main`:
   informational and has one open Intel failure; it does not block the launch.
 - `install.sh`, the release workflow, the Homebrew formula template, and the
   landing page at `site/index.html`.
+- The landing page is live at https://fymunotbready-ctrl.github.io/agentweir/.
 - This launch kit, `docs/DEMO_SCRIPT.md`, `FINAL_REPORT.md` and `STATUS.md`.
 - The v0.4.0 release is published at
   https://github.com/fymunotbready-ctrl/agentweir/releases/tag/v0.4.0 with four
@@ -23,7 +24,6 @@ Done and in `main`:
 
 Still needs the account owner:
 
-- Enable GitHub Pages from `main` and `/site`, then check the page.
 - Record the 60-90 second demo and upload it.
 - Post the launch text below.
 

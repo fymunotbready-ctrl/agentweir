@@ -52,8 +52,9 @@ is waiting on anyone; the open items below need a human account or hardware.
 - Independent security review: not booked.
 - Live LLM key for a real agent run: optional and not available.
 - M6 target framework list from design partners: not received.
-- Launch actions that need the account owner: enable Pages from `/site`, record
-  the demo and post. The v0.4.0 release is already published.
+- Launch actions that need the account owner: record the demo and post.
+  The v0.4.0 release is published and Pages is live at
+  https://fymunotbready-ctrl.github.io/agentweir/.
 
 ## Known gaps
 
