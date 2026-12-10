@@ -40,8 +40,11 @@ inline std::string seatbelt_profile_text(int port) {
        " (subpath \"/var/tmp\") (subpath \"/private/var/tmp\")"
        " (literal \"/dev/null\") (literal \"/dev/stdout\") (literal \"/dev/stderr\"))\n";
   t += "(allow network-inbound (local ip \"localhost:*\"))\n";
+  // One outbound rule, by name. sandbox-exec refuses a numeric address here:
+  // `(remote ip "127.0.0.1:PORT")` fails with "host must be * or localhost in
+  // network address" (seen in CI run 48516701771). "localhost" covers the
+  // proxy's 127.0.0.1 listener and its ::1 counterpart.
   t += "(allow network-outbound (remote ip \"localhost:" + p + "\"))\n";
-  t += "(allow network-outbound (remote ip \"127.0.0.1:" + p + "\"))\n";
   t += "(allow mach-lookup)\n";
   t += "(allow sysctl-read)\n";
   t += "(allow system-socket)\n";

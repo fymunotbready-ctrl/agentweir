@@ -9,19 +9,19 @@ still cannot reach another host.
 
 ## Honest status
 
-**It compiles on macOS, but no confined run has happened yet.** In CI run
-48513025178 on `macos-latest` (arm64), the Build step and the full test suite
-passed, so the `#ifdef __APPLE__` code compiles and runs its tests on a real
-Apple toolchain. What is **not** verified: a `run --confine` with real traffic,
-the seatbelt policy actually stopping a connection, and any Intel Mac.
-`macos-15-intel` does not start at all because the account's Actions billing is
-blocked ("recent account payments have failed or your spending limit needs to
-be increased"). Treat the enforcement as experimental until the checks in "What to
-test on a Mac" pass.
+**Compiled on macOS arm64 in CI; the first real confined run found a profile
+bug, now fixed.** In CI run 48513025178 on `macos-latest`, Build and the full
+test suite passed. The new CI step that runs `run --confine` then failed on its
+first attempt, and the reason was in the profile, not the test: sandbox-exec
+refuses a numeric address in a rule with
+`sandbox-exec: host must be * or localhost in network address`. The profile now
+has one outbound rule, `(remote ip "localhost:PORT")`, which covers the proxy's
+127.0.0.1 listener. That failure also showed the fail-closed path working: the
+command did not run, and the run returned sandbox-exec's exit code 65.
 
-Before that CI run, one compile problem was found by hand and fixed: the Linux
-`cmd_run_confined` function was never called on macOS, so `-Wunused-function`
-would fire; it is now behind `#ifndef __APPLE__`.
+Still open: Intel (`macos-15-intel` does not start because of the account's
+Actions billing) and the full list in "What to test on a Mac" beyond the two
+checks CI now makes.
 
 The profile text itself is checked on every OS: `agentweir confine-profile`
 prints it, and `tests/test_phase3.py` asserts that it starts at deny-by-default
@@ -30,12 +30,14 @@ text, not that seatbelt enforces it.
 
 ## What it enforces
 
-- **Network egress:** allowed only to `127.0.0.1:PORT` and `localhost:PORT`,
-  where PORT is the proxy this run started. Everything else is denied by the
-  seatbelt policy.
-- **Fail closed:** if `/usr/bin/sandbox-exec` is missing, the profile cannot be
-  written, or the profile is invalid, the command is not started and the exit
-  code is 2. There is no unconfined fallback.
+- **Network egress:** allowed only to `localhost:PORT`, where PORT is the proxy
+  this run started. Everything else is denied by the seatbelt policy. seatbelt
+  does not accept a numeric address in a rule, so `localhost` is the only form;
+  a `127.0.0.1:PORT` rule makes sandbox-exec refuse to start at all.
+- **Fail closed:** if `/usr/bin/sandbox-exec` is missing or the profile cannot
+  be written, the run exits 2 and the command is not started. If the profile is
+  invalid, sandbox-exec refuses before exec and the run returns its exit code
+  (65 in the CI failure above). In no case does the command run unconfined.
 - **Absolute path:** the child execs `/usr/bin/sandbox-exec`, not a name found
   on `PATH`, so a fake `sandbox-exec` earlier on `PATH` cannot swallow the
   command.

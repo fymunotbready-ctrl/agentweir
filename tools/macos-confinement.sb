@@ -13,7 +13,6 @@
 (allow file-write* (subpath "/tmp") (subpath "/private/tmp") (subpath "/var/tmp") (subpath "/private/var/tmp") (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr"))
 (allow network-inbound (local ip "localhost:*"))
 (allow network-outbound (remote ip "localhost:8899"))
-(allow network-outbound (remote ip "127.0.0.1:8899"))
 (allow mach-lookup)
 (allow sysctl-read)
 (allow system-socket)
