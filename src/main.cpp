@@ -45,6 +45,12 @@
 #include "net.hpp"
 #include "policy.hpp"
 #include "seatbelt.hpp"
+#if defined(__linux__) && __has_include(<linux/landlock.h>)
+#include <linux/landlock.h>
+#include <sys/syscall.h>
+#include <sys/prctl.h>
+#include <fcntl.h>
+#endif
 #include "sha256.hpp"
 #include "verify_bundle_py.hpp"
 #include "verify_bundle_js.hpp"
@@ -176,6 +182,62 @@ static void reply(int fd, int code, const char* text, const std::string& msg) {
                    "\r\nConnection: close\r\n\r\n" + body);
 }
 
+// Extracts the server name from a TLS ClientHello. Returns empty when the bytes
+// are not a ClientHello or no SNI extension is present. This is host metadata
+// only; the encrypted payload is never read.
+static std::string extract_sni(const std::string& data) {
+  if (data.size() < 5 || static_cast<unsigned char>(data[0]) != 0x16) return "";
+  size_t p = 5;  // skip record header (type, version, length)
+  if (p >= data.size()) return "";
+  // handshake header
+  if (static_cast<unsigned char>(data[p]) != 0x01) return "";  // ClientHello
+  p += 4;  // type + 3-byte length
+  if (p + 2 > data.size()) return "";
+  p += 2;  // client version
+  p += 32;  // random
+  if (p >= data.size()) return "";
+  // session id
+  if (p + 1 > data.size()) return "";
+  size_t sid = static_cast<unsigned char>(data[p]);
+  p += 1 + sid;
+  if (p + 2 > data.size()) return "";
+  // cipher suites
+  uint16_t cslen = (static_cast<unsigned char>(data[p]) << 8) | static_cast<unsigned char>(data[p + 1]);
+  p += 2 + cslen;
+  if (p + 1 > data.size()) return "";
+  // compression methods
+  size_t cmlen = static_cast<unsigned char>(data[p]);
+  p += 1 + cmlen;
+  if (p + 2 > data.size()) return "";
+  // extensions
+  uint16_t extlen = (static_cast<unsigned char>(data[p]) << 8) | static_cast<unsigned char>(data[p + 1]);
+  p += 2;
+  size_t end = p + extlen;
+  if (end > data.size()) end = data.size();
+  while (p + 4 <= end) {
+    uint16_t type = (static_cast<unsigned char>(data[p]) << 8) | static_cast<unsigned char>(data[p + 1]);
+    uint16_t len = (static_cast<unsigned char>(data[p + 2]) << 8) | static_cast<unsigned char>(data[p + 3]);
+    p += 4;
+    if (type == 0x0000) {  // server_name
+      if (p + 2 > end) return "";
+      // server name list length
+      p += 2;
+      while (p + 3 <= end) {
+        unsigned char nametype = static_cast<unsigned char>(data[p]);
+        uint16_t namelen = (static_cast<unsigned char>(data[p + 1]) << 8) | static_cast<unsigned char>(data[p + 2]);
+        p += 3;
+        if (nametype == 0 && p + namelen <= end) {
+          return data.substr(p, namelen);
+        }
+        p += namelen;
+      }
+      return "";
+    }
+    p += len;
+  }
+  return "";
+}
+
 static void handle(Server& S, Fd client, uint64_t id) {
   const timeval rcv = {10, 0}, snd = {30, 0};
   setsockopt(client.get(), SOL_SOCKET, SO_RCVTIMEO, &rcv, sizeof rcv);
@@ -273,8 +335,72 @@ static void handle(Server& S, Fd client, uint64_t id) {
   setsockopt(upstream.get(), SOL_SOCKET, SO_SNDTIMEO, &usnd, sizeof usnd);
 
   uint64_t up = 0, down = 0;
+  std::string sni;
   if (is_connect) {
     if (!send_all(client.get(), "HTTP/1.1 200 Connection Established\r\n\r\n")) return;
+    // Peek at the first TLS bytes so the SNI can be recorded (and, when
+    // inspect_https is set, checked against the host the client asked for).
+    // Wait for the first bytes (up to 2s), then drain anything already
+    // buffered with a short timeout so we do not stall on a client that has
+    // sent its whole ClientHello in one packet.
+    timeval tv = {2, 0};
+    setsockopt(client.get(), SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    char buf[16384];
+    std::string first;
+    const ssize_t n0 = ::recv(client.get(), buf, sizeof buf, 0);
+    if (n0 > 0) first.append(buf, static_cast<size_t>(n0));
+    timeval tv2 = {0, 50000};
+    setsockopt(client.get(), SOL_SOCKET, SO_RCVTIMEO, &tv2, sizeof tv2);
+    for (int i = 0; i < 4 && first.size() < 4096; ++i) {
+      const ssize_t n = ::recv(client.get(), buf, sizeof buf, 0);
+      if (n <= 0) break;
+      first.append(buf, static_cast<size_t>(n));
+    }
+    sni = extract_sni(first);
+    if (!sni.empty()) {
+      const std::string sni_host = normalize_host(sni);
+      Event te;
+      te.type = "net.tls";
+      te.layer = "net";
+      te.confidence = S.policy.enforce ? "enforced" : "observed";
+      te.decision = "allow";
+      te.session = S.session;
+      te.agent = S.agent;
+      te.conn = id;
+      te.method = "CONNECT";
+      te.host = sni_host.empty() ? sni : sni_host;
+      te.port = port;
+      te.reason = "TLS SNI observed";
+      try { S.log->record(te); } catch (...) {}
+      if (S.policy.inspect_https && !sni_host.empty() && sni_host != host) {
+        Event be;
+        be.type = "net.connect";
+        be.layer = "net";
+        be.confidence = S.policy.enforce ? "enforced" : "observed";
+        // Monitor mode observes only: record a would-deny and keep the tunnel open.
+        be.decision = S.policy.enforce ? "deny" : "monitor_would_deny";
+        be.session = S.session;
+        be.agent = S.agent;
+        be.conn = id;
+        be.method = "CONNECT";
+        be.host = host;
+        be.port = port;
+        be.reason = "TLS SNI '" + sni_host + "' does not match CONNECT host '" + host + "'";
+        try { S.log->record(be); } catch (...) {}
+        dec = "monitor_would_deny";
+        if (S.policy.enforce) {
+          ::shutdown(client.get(), SHUT_RDWR);
+          return;
+        }
+      }
+    }
+    // Restore the client receive timeout that the SNI peek shortened.
+    timeval rcv0 = {10, 0};
+    setsockopt(client.get(), SOL_SOCKET, SO_RCVTIMEO, &rcv0, sizeof rcv0);
+    if (!first.empty()) {
+      if (!send_all(upstream.get(), first)) return;
+      up += first.size();
+    }
   } else {
     // Rebuild the request: the Host header always matches the host we vetted, so a
     // client cannot say "allowed.com" in the URL and "evil.com" in Host.
@@ -1979,6 +2105,58 @@ static void sandbox_init(int ctl, const std::vector<std::string>& args) {
       ::close(out_pipe[1]);
       ::close(err_pipe[1]);
     }
+#if defined(__linux__) && __has_include(<linux/landlock.h>)
+    // Best-effort filesystem confinement: allow reads and execution everywhere,
+    // and writes only in the current directory, /tmp and /dev. Everything here
+    // is best-effort: if the kernel lacks Landlock, or any step fails, the
+    // command still runs with no filesystem restriction. Restricting only
+    // writes (never reads or execution) keeps normal commands working.
+    {
+      // ABI 1 access rights only, so this works on kernels 5.13 and newer.
+      const unsigned long long read_exec = LANDLOCK_ACCESS_FS_EXECUTE |
+                                            LANDLOCK_ACCESS_FS_READ_FILE | LANDLOCK_ACCESS_FS_READ_DIR;
+      const unsigned long long write_all = read_exec | LANDLOCK_ACCESS_FS_WRITE_FILE |
+                                            LANDLOCK_ACCESS_FS_REMOVE_DIR | LANDLOCK_ACCESS_FS_REMOVE_FILE |
+                                            LANDLOCK_ACCESS_FS_MAKE_DIR | LANDLOCK_ACCESS_FS_MAKE_REG |
+                                            LANDLOCK_ACCESS_FS_MAKE_SYM | LANDLOCK_ACCESS_FS_MAKE_SOCK |
+                                            LANDLOCK_ACCESS_FS_MAKE_FIFO | LANDLOCK_ACCESS_FS_MAKE_CHAR |
+                                            LANDLOCK_ACCESS_FS_MAKE_BLOCK;
+      struct landlock_ruleset_attr attr;
+      std::memset(&attr, 0, sizeof attr);
+      attr.handled_access_fs = write_all;  // only write paths are restricted
+      int rfd = static_cast<int>(syscall(SYS_landlock_create_ruleset, &attr, sizeof attr, 0));
+      if (rfd >= 0) {
+        bool ok = true;
+        auto add_path = [&](const char* path, unsigned long long access) -> bool {
+          int fd = ::open(path, O_PATH | O_CLOEXEC);
+          if (fd < 0) return false;
+          struct landlock_path_beneath_attr pa;
+          std::memset(&pa, 0, sizeof pa);
+          pa.allowed_access = access;
+          pa.parent_fd = fd;
+          const long rc = syscall(SYS_landlock_add_rule, rfd, LANDLOCK_RULE_PATH_BENEATH, &pa, 0);
+          ::close(fd);
+          return rc == 0;
+        };
+        // Read/execute everywhere first.
+        if (!add_path("/", read_exec)) ok = false;
+        char cwd[4096];
+        if (getcwd(cwd, sizeof cwd)) {
+          if (!add_path(cwd, write_all)) ok = false;
+        } else {
+          ok = false;
+        }
+        // /tmp and /dev are best-effort: a missing path does not disable confinement.
+        add_path("/tmp", write_all);
+        add_path("/dev", write_all);
+        if (ok) {
+          prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+          syscall(SYS_landlock_restrict_self, rfd, 0);
+        }
+        ::close(rfd);
+      }
+    }
+#endif
     execvp(argv[0], argv.data());
     write_plain(2, "agentweir: cannot run command\n");
     _exit(127);

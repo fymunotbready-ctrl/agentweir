@@ -238,6 +238,14 @@ for bad_pol in ["allow = *.*.x\n", "alow = x.test\n", "mode = sorta\n", "allow_p
     c = run("check", "--policy", write_policy("bad.conf", bad_pol), "x.test:443")
     check("bad policy fails closed: " + bad_pol.strip(), c.returncode == 2, c.stderr)
 
+# inspect_https policy parsing: accepted values and rejection of garbage.
+for val, ok in [("true", True), ("false", True), ("yes", True), ("no", True),
+                ("1", True), ("0", True), ("maybe", False), ("2", False)]:
+    text = "mode = enforce\nallow = example.com\nallow_ports = 80\ninspect_https = " + val + "\n"
+    c = run("check", "--policy", write_policy("ih.conf", text), "example.com:80")
+    check("inspect_https=%s is %s" % (val, "accepted" if ok else "rejected"),
+          (c.returncode == 0) == ok, c.stderr)
+
 # monitor mode: logs would-deny but lets traffic through
 MPOL = write_policy("monitor.conf", f"mode = monitor\nallow = nothing.test\nallow_ports = {ECHO_PORT}\n")
 MLOG = os.path.join(TMP, "monitor.jsonl")
@@ -356,6 +364,99 @@ except subprocess.TimeoutExpired:
     out2, err2 = proc2.communicate()
 check("hall daemon stays quiet on a clean appended record",
       "FLAG:" not in out2, out2 + err2)
+
+# ---- SNI inspection (inspect_https) -------------------------------------
+def _client_hello(sni):
+    sni_bytes = sni.encode()
+    entry = b'\x00' + len(sni_bytes).to_bytes(2, 'big') + sni_bytes
+    sni_list = len(entry).to_bytes(2, 'big') + entry
+    sni_ext = b'\x00\x00' + len(sni_list).to_bytes(2, 'big') + sni_list
+    ext_block = len(sni_ext).to_bytes(2, 'big') + sni_ext
+    body = b'\x03\x03' + b'\x00' * 32
+    body += b'\x00'                      # session id length
+    body += b'\x00\x02\x00\x2f'          # cipher suites
+    body += b'\x01\x00'                  # compression
+    body += ext_block
+    handshake = b'\x01' + len(body).to_bytes(3, 'big') + body
+    return b'\x16\x03\x01' + len(handshake).to_bytes(2, 'big') + handshake
+
+SPOL = write_policy("sni.conf",
+    "mode = enforce\nallow = 127.0.0.1\nallow_private = 127.0.0.1\n"
+    "allow_ports = %d\ninspect_https = true\n" % ECHO_PORT)
+SLOG = os.path.join(TMP, "sni.jsonl")
+open(SLOG, "w").close()
+sp, sport = start_proxy(SPOL, SLOG)
+# mismatch: CONNECT host 127.0.0.1 but SNI evil.com -> blocked
+def sni_roundtrip(sni_value):
+    s = socket.create_connection(("127.0.0.1", sport), timeout=10)
+    s.sendall(("CONNECT 127.0.0.1:%d HTTP/1.1\r\n\r\n" % ECHO_PORT).encode())
+    head = s.recv(1024)
+    s.sendall(_client_hello(sni_value))
+    time.sleep(0.3)
+    try:
+        extra = s.recv(1024)
+    except Exception:
+        extra = b""
+    s.close()
+    return head, extra
+
+h, extra = sni_roundtrip("evil.com")
+check("SNI mismatch: CONNECT returns 200 then connection closes",
+      b"200" in h and extra == b"", h + extra)
+time.sleep(0.3)
+raw_sni = open(SLOG).read()
+check("SNI mismatch: a net.tls record is written with the observed SNI",
+      '"type":"net.tls"' in raw_sni and '"host":"evil.com"' in raw_sni, raw_sni)
+check("SNI mismatch: a deny record cites the SNI mismatch",
+      '"decision":"deny"' in raw_sni and "does not match CONNECT host" in raw_sni, raw_sni)
+
+# matching SNI: not blocked by inspect_https; tunnel stays usable (timeout restored)
+h2, extra2 = sni_roundtrip("127.0.0.1")
+check("SNI match: CONNECT returns 200", b"200" in h2, h2)
+check("SNI match: tunnel carries data after the peek (timeout restored)",
+      extra2 != b"", repr(extra2))
+# monitor mode: mismatch is recorded as would-deny and the tunnel stays open
+MPOL = write_policy("snim.conf",
+    "mode = monitor\nallow = 127.0.0.1\nallow_private = 127.0.0.1\n"
+    "allow_ports = %d\ninspect_https = true\n" % ECHO_PORT)
+MLOG = os.path.join(TMP, "snim.jsonl")
+open(MLOG, "w").close()
+mp, mport = start_proxy(MPOL, MLOG)
+s = socket.create_connection(("127.0.0.1", mport), timeout=10)
+s.sendall(("CONNECT 127.0.0.1:%d HTTP/1.1\r\n\r\n" % ECHO_PORT).encode())
+s.recv(1024)
+s.sendall(_client_hello("evil.com"))
+time.sleep(0.5)
+s.close()
+time.sleep(0.3)
+rawm = open(MLOG).read()
+check("monitor SNI: a net.tls record is written", '"type":"net.tls"' in rawm, rawm)
+check("monitor SNI: recorded as monitor_would_deny, not deny",
+      "monitor_would_deny" in rawm and "does not match CONNECT host" in rawm, rawm)
+check("monitor SNI: net.close records monitor_would_deny on the same record",
+      any('"type":"net.close"' in l and '"decision":"monitor_would_deny"' in l
+          for l in rawm.splitlines()), rawm)
+stop_proxy(mp)
+
+# with inspect_https false, a mismatch is not blocked
+SPOL2 = write_policy("sni2.conf",
+    "mode = enforce\nallow = 127.0.0.1\nallow_private = 127.0.0.1\n"
+    "allow_ports = %d\ninspect_https = false\n" % ECHO_PORT)
+SLOG2 = os.path.join(TMP, "sni2.jsonl")
+open(SLOG2, "w").close()
+sp2, sport2 = start_proxy(SPOL2, SLOG2)
+s = socket.create_connection(("127.0.0.1", sport2), timeout=10)
+s.sendall(("CONNECT 127.0.0.1:%d HTTP/1.1\r\n\r\n" % ECHO_PORT).encode())
+s.recv(1024)
+s.sendall(_client_hello("evil.com"))
+time.sleep(0.3)
+s.close()
+time.sleep(0.3)
+raw2 = open(SLOG2).read()
+check("inspect_https=false: mismatch is not turned into a deny",
+      "does not match CONNECT host" not in raw2, raw2)
+stop_proxy(sp)
+stop_proxy(sp2)
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

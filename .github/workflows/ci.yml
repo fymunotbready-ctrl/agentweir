@@ -15,6 +15,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: make
+      - name: Reproducible build check
+        run: |
+          set -euo pipefail
+          cp agentweir /tmp/agentweir.first
+          make clean >/dev/null
+          SOURCE_DATE_EPOCH=1700000000 make agentweir >/dev/null
+          if ! cmp -s /tmp/agentweir.first agentweir; then
+            echo "::error::build is not reproducible"
+            sha256sum /tmp/agentweir.first agentweir
+            exit 1
+          fi
+          echo "reproducible build: identical SHA-256"
       - name: Self-test
         run: ./agentweir selftest
       # The same fixture and the same golden file on both macOS runners, so the
@@ -60,6 +72,18 @@ jobs:
         if: runner.os == 'macOS'
         continue-on-error: true
         run: make test MACOS_CONFINE=0
+  build-test-arm64:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: make
+      - name: Self-test
+        run: ./agentweir selftest
+      - name: Full test suite (Linux arm64)
+        run: make test
+      - name: Fuzz (Linux arm64)
+        run: make fuzz
   getting-started:
     runs-on: ubuntu-latest
     steps:

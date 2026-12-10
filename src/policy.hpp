@@ -20,6 +20,7 @@ struct Policy {
   std::set<std::string> deny_methods;       // plain-HTTP verbs to block
   std::set<std::string> deny_tools;         // MCP tool names (exact, or "prefix*")
   std::set<std::string> approval_tools;     // MCP tool names requiring human approval
+  bool inspect_https = false;              // verify the TLS SNI matches the CONNECT host
 
   static bool valid_pattern(const std::string& p) {
     if (p.empty() || p.back() == '.') return false;
@@ -92,6 +93,11 @@ struct Policy {
           if (!ok) throw fail("bad tool name '" + val + "' (use [A-Za-z0-9_.-] and an optional trailing *)");
         }
         pol.deny_tools.insert(val);
+      } else if (key == "inspect_https") {
+        val = to_lower(val);
+        if (val == "true" || val == "yes" || val == "1") pol.inspect_https = true;
+        else if (val == "false" || val == "no" || val == "0") pol.inspect_https = false;
+        else throw fail("inspect_https must be true or false");
       } else if (key == "deny_method") {
         std::string m;
         for (char c : val) m.push_back((c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c);

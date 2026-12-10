@@ -12,7 +12,7 @@ BIN = sys.argv[1] if len(sys.argv) > 1 else "./agentweir"
 # Policy syntax is "key = value"; a corpus without the separator never reaches
 # the value parsers, so the seeds below use it and the random pass emits both.
 KEYS = ["allow", "deny_tool", "approval_tool", "allow_ports", "allow_private",
-        "deny_method", "mode", "foo"]
+        "deny_method", "mode", "inspect_https", "foo"]
 
 cases = [
     "",
