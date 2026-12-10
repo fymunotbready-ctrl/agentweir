@@ -105,9 +105,10 @@ missing, and a `net.confine` record with `confidence: enforced` is written
 before `proc.exec`. `agentweir confine-profile` prints the exact profile on any
 OS, and `tools/macos-confinement.sb` is a copy.
 - AC: met on Linux in `tests/test_phase3.py`. The macOS half is **not met yet**:
-the `#ifdef __APPLE__` code compiles and its full test suite passes on
-`macos-latest` (arm64, CI run 48513025178), but no confined run with real
-traffic has been made and Intel is blocked by the Actions billing. The profile text
+the `#ifdef __APPLE__` code runs under CI on `macos-latest` (arm64): a direct
+socket to 1.1.1.1 is denied by the sandbox, a proxied request works, and the
+log records `net.confine` as enforced. Intel is blocked by the Actions
+billing, and other macOS versions are untested. The profile text
 is checked on this OS (deny by default, exactly two outbound rules, both for the
 proxy port, no wildcard, bad proxy refused). The enforcement claims — raw
 sockets and hard-coded IPs blocked, `enforced` record, exit 2 with no unconfined

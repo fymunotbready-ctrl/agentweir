@@ -60,9 +60,10 @@ user / design partners. Not guessed.
 - Docker image not runtime-tested here (no Docker available).
 - macOS confinement (`run --confine` with a seatbelt profile through
   `/usr/bin/sandbox-exec`) is written and its profile text is tested on Linux,
-  and it compiles on `macos-latest` (arm64) in CI, where the full test suite
-  passes; no confined run with real traffic has happened yet, and
-  `macos-15-intel` is blocked by the account's Actions billing. It fails
+  and CI on `macos-latest` (arm64) runs it for real: a direct socket to 1.1.1.1
+  is denied, a proxied request works, and the log records `net.confine` as
+  enforced. Intel (`macos-15-intel`) is blocked by the account's Actions
+  billing, and other macOS versions are untested. It fails
   closed, logs `net.confine` with `confidence: enforced`, and confines network
   only. `docs/macos-confinement.md` lists the checks to run on a Mac.
 - Billing/SSO/SCIM are scaffolding only; no provider is wired.

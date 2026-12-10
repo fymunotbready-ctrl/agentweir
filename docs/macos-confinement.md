@@ -9,19 +9,31 @@ still cannot reach another host.
 
 ## Honest status
 
-**Compiled on macOS arm64 in CI; the first real confined run found a profile
-bug, now fixed.** In CI run 48513025178 on `macos-latest`, Build and the full
-test suite passed. The new CI step that runs `run --confine` then failed on its
-first attempt, and the reason was in the profile, not the test: sandbox-exec
-refuses a numeric address in a rule with
-`sandbox-exec: host must be * or localhost in network address`. The profile now
-has one outbound rule, `(remote ip "localhost:PORT")`, which covers the proxy's
-127.0.0.1 listener. That failure also showed the fail-closed path working: the
-command did not run, and the run returned sandbox-exec's exit code 65.
+**Verified on macOS arm64 in CI.** The step `Seatbelt confinement denies a
+direct socket (macOS)` runs `tests/test_macos_confine.py` on `macos-latest`. It
+passed on commit `ac8d4a4`. Inside a confined run:
+
+- a raw TCP connection to `1.1.1.1:443` fails with the sandbox's own denial
+  (`Operation not permitted`), not a refused port;
+- a request through the proxy to `example.com` still succeeds;
+- the log holds exactly one `net.confine` record, `confidence: enforced`, with
+the seatbelt mechanism, written before `proc.exec`;
+- no `net.connect` record exists for `1.1.1.1`, and the chain verifies.
+
+Two bugs were found on the way, both real:
+
+1. sandbox-exec refused the profile because a rule named a numeric address:
+   `host must be * or localhost in network address`. The profile now has one
+   outbound rule, `(remote ip "localhost:PORT")`. The command did not run and
+   the run returned exit 65, which is the fail-closed path working.
+2. The check itself crashed while reporting, because an event's `data` is an
+   object. Its failure detail is JSON text now, and a crash is published as an
+   annotation.
 
 Still open: Intel (`macos-15-intel` does not start because of the account's
-Actions billing) and the full list in "What to test on a Mac" beyond the two
-checks CI now makes.
+Actions billing), other macOS versions, and the parts of "What to test on a
+Mac" that CI does not touch (normal agent work, read-only `/tmp`, MCP and
+`emit` under the sandbox).
 
 The profile text itself is checked on every OS: `agentweir confine-profile`
 prints it, and `tests/test_phase3.py` asserts that it starts at deny-by-default
@@ -108,7 +120,8 @@ output. Each numbered item is a question the current tests cannot answer.
    record. `agentweir verify audit.jsonl` must exit 0.
 
 4. **A program that ignores the proxy is still stopped.** This is the point of
-   the item.
+   the item, and CI now runs it on arm64; run it too on Intel and on your
+   macOS version.
    ```
    ./agentweir run --confine --policy policy.example.conf --log audit2.jsonl -- \
      python3 -c 'import socket; socket.create_connection(("1.1.1.1", 443), 3)'
