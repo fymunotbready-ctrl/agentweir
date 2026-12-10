@@ -2321,7 +2321,10 @@ static void export_run_env(const Opts& o, const std::string& session, const std:
 
 // The confined form of `run`: same policy, same log, same capture, but the
 // command cannot reach anything the kernel does not give it - which is one
-// loopback relay.
+// loopback relay. macOS does not use this path (it wraps the exec in
+// sandbox-exec in cmd_serve), so the function is absent there; otherwise a
+// macOS build would carry an unused static function.
+#ifndef __APPLE__
 static int cmd_run_confined(Server& S, const Opts& o, const std::string& session,
                             const std::string& agent) {
 #ifndef __linux__
@@ -2405,6 +2408,7 @@ static int cmd_run_confined(Server& S, const Opts& o, const std::string& session
   return exit_code;
 #endif  // __linux__
 }
+#endif  // !__APPLE__
 
 // Capture a command's stdout/stderr into the audit chain while still letting the
 // user see it. Runs in its own thread; closes `fd` when done.
