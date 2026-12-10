@@ -27,6 +27,18 @@ def annotate(msg):
         print("::error title=macOS confinement::" + one.replace("%", "%25").replace("\r", ""))
 
 
+def _crash(exc_type, exc, tb):
+    import traceback
+    text = "".join(traceback.format_exception(exc_type, exc, tb))
+    print(text)
+    annotate("test crashed: " + text[-900:])
+    print("\n0 passed, 1 failed")
+    sys.exit(1)
+
+
+sys.excepthook = _crash
+
+
 def check(name, cond, detail=""):
     global passed, failed
     if cond:
@@ -94,7 +106,8 @@ types = [x["type"] for x in recs]
 check("the log holds exactly one net.confine record", len(confine) == 1, str(types[:6]))
 c0 = confine[0] if confine else {}
 check("the record says the kernel enforced it", c0.get("confidence") == "enforced", str(c0.get("confidence")))
-check("the record names the seatbelt mechanism", "seatbelt" in c0.get("data", ""), c0.get("data", ""))
+check("the record names the seatbelt mechanism", "seatbelt" in json.dumps(c0.get("data", "")),
+      json.dumps(c0.get("data", ""))[:300])
 check("the record is written before the command starts",
       "net.confine" in types and "proc.exec" in types and types.index("net.confine") < types.index("proc.exec"),
       str(types[:4]))
