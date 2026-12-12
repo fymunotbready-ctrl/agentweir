@@ -198,10 +198,10 @@ else on this page matters.
   <https://youtu.be/phzror3cAQA>, on the page. Three still frames show the six
   commands and the blocked requests. The owner watched the last 10 seconds on
   12 December 2026 and confirmed it ends on `OK: chain valid`.
-- [ ] Set the YouTube title to `AgentWeir demo: block a request, verify the log`
-  and upload `thumbnail-1280x720.png` as the custom thumbnail. The owner does
-  this in the YouTube Studio app (Step 6 of the checklist). Until then the
-  listing shows the old title and the old "FIREWALL FOR AI AGENTS" image.
+- [ ] Optional: set the YouTube title to
+  `AgentWeir demo: block a request, verify the log`. The owner has a thumbnail
+  they chose; the title and the picture do not block a sale, so this stays
+  optional. The video plays on the site either way.
 - [ ] Write 100 prospect rows.
 - [ ] Send 20 emails a day for 10 working days.
 - [ ] Hold 5 calls; write the answers down.
