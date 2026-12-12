@@ -597,6 +597,7 @@ tr:last-child td { border-bottom: 0; }
 .badge-blocked { background: rgba(255, 107, 107, 0.16); color: #ffb3b3; border: 1px solid rgba(255, 107, 107, 0.35); }
 .badge-ok { background: rgba(99, 230, 164, 0.14); color: #a7f0c9; border: 1px solid rgba(99, 230, 164, 0.3); }
 .report-foot { padding: 14px 20px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); }
+.pack-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 
 /* ---------- pricing ---------- */
 

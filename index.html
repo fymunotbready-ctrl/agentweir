@@ -143,43 +143,61 @@
   <section class="section" id="evidence">
     <div class="wrap">
       <div class="section-head reveal">
-        <p class="eyebrow">Evidence</p>
-        <h2>Evidence a reviewer can open in a browser.</h2>
-        <p><code style="font-family:var(--mono);color:var(--ink)">agentweir evidence</code> writes one self-contained HTML file: which hosts were asked for, which were blocked, and the record counts. No server, no login.</p>
+        <p class="eyebrow">Sample evidence pack</p>
+        <h2>This is what you get.</h2>
+        <p>One real run on the public <strong style="color:var(--ink)">chalk</strong> repository: a clone, an install of 426 npm packages, then one request to a host the policy did not allow. 53 records in 29 seconds. Open the report, then check the log with the two files inside the bundle.</p>
       </div>
 
       <div class="report glass reveal">
         <div class="report-head">
           <strong>Network report</strong>
-          <span>audit.jsonl · 6 records</span>
+          <span>audit.jsonl · 53 records · 2026-12-12</span>
         </div>
         <table>
-          <caption class="visually-hidden" style="position:absolute;left:-9999px">Blocked hosts from the demo run</caption>
+          <caption class="visually-hidden" style="position:absolute;left:-9999px">Hosts from a real agentweir run on the chalk repository</caption>
           <thead>
             <tr>
               <th scope="col">Host:port</th>
-              <th scope="col" class="num">Allowed</th>
+              <th scope="col" class="num">Connects</th>
               <th scope="col" class="num">Blocked</th>
               <th scope="col">Decision</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td>example.com:443</td>
-              <td class="num">0</td>
+              <td>github.com:443</td>
               <td class="num">1</td>
-              <td><span class="badge badge-blocked">BLOCKED</span></td>
+              <td class="num">0</td>
+              <td><span class="badge badge-ok">ALLOWED</span></td>
             </tr>
             <tr>
-              <td>169.254.169.254:80</td>
+              <td>registry.npmjs.org:443</td>
+              <td class="num">15</td>
               <td class="num">0</td>
+              <td><span class="badge badge-ok">ALLOWED</span></td>
+            </tr>
+            <tr>
+              <td>example.com:443</td>
+              <td class="num">1</td>
               <td class="num">1</td>
               <td><span class="badge badge-blocked">BLOCKED</span></td>
             </tr>
           </tbody>
         </table>
-        <div class="report-foot">Summary: 6 records · network blocked: 2 · generated locally by agentweir evidence</div>
+        <div class="report-foot">Summary: 53 records · network blocked: 1 · chain valid · checkpoint matches · verify exits 0</div>
       </div>
+
+      <div class="pack-actions reveal">
+        <a class="btn btn-primary" href="samples/evidence-pack/report.html">Open the report</a>
+        <a class="btn" href="samples/evidence-pack/evidence.zip">Download the bundle · 52 KB</a>
+        <a class="btn" href="samples/evidence-pack/audit.jsonl">Read the raw log</a>
+      </div>
+      <p style="color:var(--muted);font-size:13.5px;margin-top:16px;max-width:66ch">
+        The bundle holds the log, the checkpoint, the report and two single-file verifiers.
+        Run <code style="font-family:var(--mono)">python3 verify.py audit.jsonl</code> or
+        <code style="font-family:var(--mono)">node verify.js audit.jsonl</code>. No install, no account, no network.
+        This is one session; yours covers your repositories and your policy.
+      </p>
     </div>
   </section>
 
