@@ -49,7 +49,7 @@ agentweir uses Unix networking and does not build natively on Windows. Use WSL2 
 git clone https://github.com/fymunotbready-ctrl/agentweir
 cd agentweir
 make
-./agentweir selftest        # should print 4 PASS lines
+./agentweir selftest        # should print only PASS lines
 ```
 
 ## Try it

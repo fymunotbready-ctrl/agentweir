@@ -11,7 +11,8 @@ Setup once: install per `README.md`, then work in an empty directory.
 ```
 agentweir selftest
 ```
-Four `PASS` lines, exit 0. This proves the hash implementation, not security.
+`PASS` lines only, exit 0. This proves the hash implementation, not security.
+(The count grows as vectors are added; `v0.4.0` prints seven.)
 
 ## 0:05 — a starting policy
 ```
