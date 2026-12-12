@@ -36,12 +36,15 @@ cd ~/agentweir-v0.4.0-macos-arm64
 Copy these two lines, paste them, press `Return` once:
 
 ```
-rm -f policy.conf audit.jsonl audit.jsonl.lock report.html
+rm -f policy.conf audit.jsonl audit.jsonl.lock audit.jsonl.checkpoint report.html
 clear
 ```
 
 - [ ] The screen is now empty. This removes files from the last try, so nothing
       is reused.
+- [ ] If an earlier try left `audit.jsonl.checkpoint`, the line above removes it.
+      That file makes the last check fail with `FAILED: checkpoint: the checkpoint
+      is signed; pass --key FILE to verify it`. It must not be there.
 
 ---
 
@@ -104,7 +107,7 @@ If any line fails, stop. Do not record. Take a photo of the screen and send it.
 ## Step 4 — reset, then record
 
 1. Paste this, press `Return`: `clear`
-2. Paste this, press `Return`: `rm -f policy.conf audit.jsonl audit.jsonl.lock report.html; clear`
+2. Paste this, press `Return`: `rm -f policy.conf audit.jsonl audit.jsonl.lock audit.jsonl.checkpoint report.html; clear`
 3. Press `Shift`+`Command`+`5` together. A small bar appears.
    - Choose **Record Entire Screen**.
    - Click **Record**. The recording starts at once.
@@ -185,6 +188,14 @@ Those words are not true, and a buyer will test them.
 
 - A red or "command not found" line means a line was pasted wrong. Do not try to
   repair it. Run `clear` and start Step 3 again. A re-record costs nothing.
+- If the last command says `FAILED: checkpoint: the checkpoint is signed; pass
+  --key FILE to verify it`, you did not run the clean-up line in Step 2, or an
+  older file came back. Paste this and press `Return`, then run the last command
+  again:
+  ```
+  rm -f audit.jsonl.checkpoint
+  ```
+- Do not run `agentweir checkpoint` in this demo. You do not need it here.
 - The last command must be `verify`. Do not type anything after it. Stop the
   recording there.
 - If the video is longer than 2 minutes, cut the quiet part at the start in the
