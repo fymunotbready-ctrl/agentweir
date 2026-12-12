@@ -54,7 +54,7 @@ make
 
 ## Try it
 
-**Watch the recorded demo:** <https://youtu.be/ie-9NYEVB54> (YouTube). It shows the tool on a first run. The commands below are the same steps as text, so you can check each one yourself.
+**Watch the recorded demo:** <https://youtu.be/phzror3cAQA> (YouTube, 90 seconds). It shows the tool on a first run. The commands below are the same steps as text, so you can check each one yourself.
 
 ### 15-second demo (recording script: scripts/demo-recording.sh)
 ```

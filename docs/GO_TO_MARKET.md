@@ -194,10 +194,11 @@ else on this page matters.
 
 - [ ] Publish the pricing and trust pages (done; confirm on the live site).
 - [ ] Check the Docker image workflow ran and `docker pull` works.
-- [ ] Record 60–90 seconds following `docs/DEMO_RECORD_CHECKLIST.md`. A first
-  recording exists (<https://youtu.be/ie-9NYEVB54>) and is on the page, but it
-  ends on a mistyped command, so it must be replaced. The video must end on
-  `OK: chain valid`.
+- [x] Record 90 seconds following `docs/DEMO_RECORD_CHECKLIST.md`:
+  <https://youtu.be/phzror3cAQA>, on the page. Three still frames show the six
+  commands and the blocked requests. The last frame is not confirmed; the owner
+  must watch the last 10 seconds and check it ends on `OK: chain valid`. The
+  custom thumbnail still shows the old "FIREWALL FOR AI AGENTS" image.
 - [ ] Write 100 prospect rows.
 - [ ] Send 20 emails a day for 10 working days.
 - [ ] Hold 5 calls; write the answers down.

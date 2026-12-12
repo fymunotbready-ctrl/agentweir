@@ -65,9 +65,11 @@ The repository is public now.
    from the phone browser. `v0.4.0` is published; `v0.3.0` is the old release.
 2. `README.md` with the 60-second demo, the honest limits block, and the
    comparison link. Done.
-3. One recording, 60–90 seconds, following `docs/DEMO_SCRIPT.md` exactly. Terminal
-   only, no music, no logo animation. Recorded: <https://youtu.be/ie-9NYEVB54>,
+3. One recording, 90 seconds, following `docs/DEMO_RECORD_CHECKLIST.md`. Terminal
+   only, no music, no logo animation. Recorded: <https://youtu.be/phzror3cAQA>,
    embedded on the home page and linked from `README.md` and `docs/GO_TO_MARKET.md`.
+   The earlier take (<https://youtu.be/ie-9NYEVB54>) ends on a mistyped command;
+   keep it Unlisted.
 4. A single static page at `https://fymunotbready-ctrl.github.io/agentweir/` with
    the same headline, the install one-liner, the demo and the limits:
    `index.html` at the repository root. GitHub Pages is free and needs no card.
