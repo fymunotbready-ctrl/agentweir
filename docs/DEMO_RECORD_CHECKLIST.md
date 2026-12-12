@@ -47,8 +47,9 @@ clear
 
 ## Step 3 — practise once, with no recording
 
-Paste one line, press `Return`, wait for it to finish, then paste the next line.
-Do this until all five lines are done and the screen shows `OK: chain valid`.
+There are six commands. Paste one line, press `Return`, wait for it to finish,
+then paste the next line. Do this until all six are done and the screen shows
+`OK: chain valid`.
 
 ```
 ./agentweir selftest
@@ -65,10 +66,17 @@ Do this until all five lines are done and the screen shows `OK: chain valid`.
 ```
 ./agentweir run --policy policy.conf --log audit.jsonl -- sh -c 'curl -sS -m 3 -o /dev/null https://example.com; curl -sS -m 2 http://169.254.169.254/'
 ```
+- [ ] You first see three normal lines: `mode=enforce log=audit.jsonl`, a
+      `proxy http://127.0.0.1:<five digits>` line, and a `NOTE` line.
 - [ ] You see `BLOCKED example.com:443 - host not in allowlist`.
-- [ ] You see `BLOCKED 169.254.169.254:80 - host not in allowlist`.
 - [ ] You see `curl: (56) CONNECT tunnel failed, response 403`. This is correct.
       The request was stopped.
+- [ ] You see `BLOCKED 169.254.169.254:80 - host not in allowlist`.
+- [ ] The last line is `agentweir: blocked by policy: host not in allowlist`.
+      That is correct too.
+
+  The five digits in the proxy line are a different port each time you run it.
+  That is normal.
 
 ```
 ./agentweir report audit.jsonl
@@ -86,6 +94,8 @@ Do this until all five lines are done and the screen shows `OK: chain valid`.
 ```
 - [ ] You see a line that starts with `OK: 6 records` and contains
       `chain valid`. **This is the line the video must end on.**
+- [ ] A line that starts with `note:` comes after it. It says there is no
+      checkpoint next to the log. It is normal. It is not an error.
 
 If any line fails, stop. Do not record. Take a photo of the screen and send it.
 
@@ -98,8 +108,8 @@ If any line fails, stop. Do not record. Take a photo of the screen and send it.
 3. Press `Shift`+`Command`+`5` together. A small bar appears.
    - Choose **Record Entire Screen**.
    - Click **Record**. The recording starts at once.
-4. Run the six lines from Step 3 again, in the same order, one at a time.
-   Wait for each line to finish before the next one. Do not type.
+4. Run the six commands from Step 3 again, in the same order, one at a time.
+   Wait for each command to finish before the next one. Do not type.
 5. When you see `OK: ... chain valid`, wait 2 seconds.
 6. Click the stop button in the top bar (a square inside a circle).
 7. The video is on the Desktop. Open it and check it plays.
