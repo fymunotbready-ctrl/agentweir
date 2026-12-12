@@ -643,8 +643,8 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: rgba(2
 .form-note { color: var(--muted); font-size: 12.5px; }
 .success {
   border-radius: var(--r-md); padding: 34px;
-  border: 1px solid rgba(99, 230, 164, 0.35);
-  background: rgba(99, 230, 164, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.05);
 }
 .success h2 { font-size: 30px; }
 .success p { color: var(--muted-2); margin-top: 12px; }
@@ -741,7 +741,9 @@ footer { border-top: 1px solid var(--line); padding: 56px 0 48px; margin-top: 40
   th, td { padding: 10px 12px; }
   th { font-size: 10.5px; }
   td { font-size: 11.5px; }
-  .page-head { padding: 118px 0 12px; }
+  .page-head { padding: 118px 0 0; }
+  .section-tight { padding: 30px 0 56px; }
+  .success { padding: 26px; }
   .nav .btn-sm { font-size: 13px; padding: 0 13px; }
   .code pre { white-space: pre-wrap; word-break: break-word; font-size: 11.5px; }
   .prose pre { white-space: pre-wrap; }
