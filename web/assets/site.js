@@ -3,6 +3,11 @@
   "use strict";
 
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Sections stay visible without an observer: a skipped frame must never
+  // leave a card at opacity 0.
+  [].slice.call(document.querySelectorAll(".reveal")).forEach(function (el) {
+    el.classList.add("in");
+  });
 
   /* ---------- nav condense ---------- */
   var nav = document.querySelector(".nav");
@@ -55,24 +60,6 @@
     window.addEventListener("resize", function () {
       if (window.innerWidth > 900) setOpen(false);
     });
-  }
-
-  /* ---------- reveal on scroll ---------- */
-  var revealEls = [].slice.call(document.querySelectorAll(".reveal"));
-  if (revealEls.length) {
-    if (!("IntersectionObserver" in window) || reduced) {
-      revealEls.forEach(function (el) { el.classList.add("in"); });
-    } else {
-      var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) {
-          if (e.isIntersecting) {
-            e.target.classList.add("in");
-            io.unobserve(e.target);
-          }
-        });
-      }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
-      revealEls.forEach(function (el) { io.observe(el); });
-    }
   }
 
   /* ---------- copy buttons ---------- */
