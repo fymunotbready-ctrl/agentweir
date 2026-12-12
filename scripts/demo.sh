@@ -1,6 +1,6 @@
 #!/bin/sh
-# 15-second terminal recording script for AgentWeir.
-# Run this in a clean terminal while recording (asciinema/terminalizer).
+# 15-second terminal demo for AgentWeir.
+# Run this in a clean terminal, on its own, to show the tool to somebody.
 # Intended duration: ~15 seconds.
 
 set -e

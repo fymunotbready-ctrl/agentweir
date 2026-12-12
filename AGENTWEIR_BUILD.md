@@ -19,7 +19,7 @@ Positioning sentence (use everywhere): **"Audit evidence and default-deny contro
 - [x] `docker compose up` starts the cloud dashboard + API with one command, no GitHub OAuth required (CI `smoke-compose` job, green)
 - [x] A user can run one command to wrap a real coding agent, and see the session in the dashboard within 2 minutes (`wrap`; auto-push is opt-in)
 - [x] `agentweir evidence` produces an HTML (and PDF-printable) Agent Activity Evidence Report from a log
-- [x] `docs/DEMO_SCRIPT.md` exists for a 2-minute recorded demo
+- [x] `docs/DEMO_SCRIPT.md` exists for a 2-minute live demo
 - [x] `docs/REVIEW_PACKAGE.md` lets an outside reviewer start without asking questions
 - [x] `FINAL_REPORT.md` lists what works, what was tested, what was NOT tested
 
