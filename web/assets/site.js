@@ -400,7 +400,7 @@
         form.hidden = true;
         if (success) { success.hidden = false; success.focus(); }
       }).catch(function () {
-        if (status) status.textContent = "The form could not send. Email [EMAIL] instead.";
+        if (status) status.textContent = "The form could not send. Email rickbusiness52@gmail.com instead.";
         if (btn) { btn.disabled = false; btn.textContent = "Request a team pilot"; }
       });
     });

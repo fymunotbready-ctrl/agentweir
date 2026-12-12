@@ -25,9 +25,19 @@ Open <http://localhost:3000>.
 | `assets/og.png` | 1200×630 Open Graph image, made from the real hero |
 | `screenshots/` | 1440px and 390px views |
 
-## Before you publish
+## Publishing
 
-Read `PLACEHOLDERS.md`. It lists every value to fill and every claim to check.
+The site is live at the GitHub Pages root. The repo root holds a copy of these
+pages (`index.html`, `pilot.html`, `docs.html`, `security.html`,
+`privacy.html`, `terms.html`, `blog/`, `assets/`). The older `pricing.html` and
+`trust.html` stay at the root and still load on their own URLs.
 
-Publishing to the GitHub Pages root would replace the current `index.html`,
-`pricing.html` and `trust.html`. That is a separate, deliberate step.
+After you edit anything here, copy it to the root and commit:
+
+```
+cp web/index.html web/pilot.html web/docs.html web/security.html \
+   web/privacy.html web/terms.html ./
+cp -r web/assets web/blog ./
+```
+
+Read `PLACEHOLDERS.md` for the values still to fill and the claims to check.

@@ -30,6 +30,7 @@ arch=$(uname -m)
 case "$os" in
   Linux) os=linux ;;
   Darwin) os=macos ;;
+  MINGW*|MSYS*|CYGWIN*) die "this script needs a POSIX shell. On Windows run it inside WSL2 (wsl --install), or build from source." ;;
   *) die "unsupported OS '$os'. On Windows use WSL2, or build from source." ;;
 esac
 case "$arch" in
@@ -37,10 +38,6 @@ case "$arch" in
   arm64|aarch64) arch=arm64 ;;
   *) die "unsupported CPU '$arch'; build from source instead (see README)." ;;
 esac
-if [ "$os" = macos ] && [ "$arch" = x86_64 ]; then
-  die "no macOS x86_64 build is published yet; build from source instead: git clone https://github.com/$REPO && cd agentweir && make"
-fi
-
 if [ "$VERSION" = latest ]; then
   # Resolve the latest tag by following the redirect, without the GitHub API.
   tag=$(curl -fsSL -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" | sed 's#.*/tag/##')
@@ -60,7 +57,7 @@ tmp=$(mktemp -d 2>/dev/null || mktemp -d -t agentweir)
 trap 'rm -rf "$tmp"' EXIT
 
 say "agentweir $tag for $os-$arch"
-curl -fsSL -o "$tmp/$asset" "$base/$asset" || die "download failed: $base/$asset"
+curl -fsSL -o "$tmp/$asset" "$base/$asset" || die "download failed: $base/$asset. Check that the release publishes a build for $os-$arch; otherwise build from source: git clone https://github.com/$REPO && cd agentweir && make"
 curl -fsSL -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" || die "could not download SHA256SUMS for $tag"
 
 expected=$(awk -v f="$asset" '$2 == f { print $1; exit }' "$tmp/SHA256SUMS")

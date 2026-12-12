@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>agentweir — see and control what your AI agent can reach</title>
-<meta name="description" content="agentweir v0.4.0 is a local network sandbox for AI coding agents. It runs a command through a proxy, blocks any host not on your allowlist, and writes a hash-chained audit log you can verify offline. macOS arm64 build available.">
+<meta name="description" content="agentweir v0.4.0 is a local network sandbox for AI coding agents. It runs a command through a proxy, blocks any host not on your allowlist, and writes a hash-chained audit log you can verify offline. Builds for macOS and Linux; Windows uses WSL2.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <link rel="canonical" href="https://fymunotbready-ctrl.github.io/agentweir/">
@@ -36,7 +36,7 @@
       <a href="security.html">Security</a>
       <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
     </div>
-    <a class="btn btn-primary btn-sm" href="pilot.html">Request a team pilot</a>
+    <a class="btn btn-primary btn-sm" href="pilot.html">Book a demo</a>
   </nav>
 </div>
 
@@ -46,7 +46,7 @@
     <div class="glow glow-a" aria-hidden="true"></div>
     <div class="glow glow-b" aria-hidden="true"></div>
     <div class="wrap">
-      <span class="pill"><span class="dot" aria-hidden="true"></span> v0.4.0 — macOS arm64 build available</span>
+      <span class="pill"><span class="dot" aria-hidden="true"></span> v0.4.0 — builds for macOS and Linux</span>
       <h1>See and control what your <span class="grad">AI agent can reach.</span></h1>
       <p class="lede">
         agentweir runs an agent's command through a local proxy. It blocks every host that is not on your
@@ -54,14 +54,16 @@
         no account, no telemetry.
       </p>
       <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/fymunotbready-ctrl/agentweir/releases/latest" rel="noopener">
+        <a class="btn btn-primary" href="pilot.html">Book a demo</a>
+        <a class="btn" href="#install">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 12v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1"/></svg>
-          Download for macOS
+          Download
         </a>
-        <a class="btn" href="pilot.html">Request a team pilot</a>
       </div>
       <div class="hero-meta">
-        <span>Apple silicon (arm64)</span>
+        <span>macOS (Apple silicon and Intel)</span>
+        <span>Linux x86_64 and arm64</span>
+        <span>Windows via WSL2</span>
         <span>Built-in sha256 and ed25519 self-tests</span>
         <span>Early prototype — read the limits</span>
       </div>
@@ -230,17 +232,63 @@
     </div>
   </section>
 
+  <section class="section-tight" id="demo-cta">
+    <div class="wrap">
+      <div class="cta-band glass reveal">
+        <div>
+          <h2>See it on your own repository.</h2>
+          <p>A 20-minute call, then a written scope for a two-week pilot. No account, no credit card, no tracking.</p>
+        </div>
+        <div class="cta-actions">
+          <a class="btn btn-primary" href="pilot.html">Book a demo</a>
+          <a class="btn" href="mailto:rickbusiness52@gmail.com">Ask a question</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="section" id="install">
     <div class="wrap">
       <div class="section-head reveal">
-        <p class="eyebrow">Install</p>
-        <h2>Install, then run six commands.</h2>
-        <p>macOS arm64 today. Building from source needs a C++17 compiler and <code style="font-family:var(--mono)">make</code>; Linux x86_64 and arm64 also build and pass the test suite in CI.</p>
+        <p class="eyebrow">Download</p>
+        <h2>Download for macOS, Linux or Windows.</h2>
+        <p>Every build is a tarball with a SHA-256 checksum in <code style="font-family:var(--mono)">SHA256SUMS</code>. Windows has no native build in v0.4.0: use the Linux build inside WSL2. Building from source needs a C++17 compiler and <code style="font-family:var(--mono)">make</code>.</p>
       </div>
 
+      <div class="dl-grid reveal">
+        <div class="dl-card glass">
+          <span class="os">macOS</span>
+          <h3>Mac</h3>
+          <p>Apple silicon (M1 and later) or Intel.</p>
+          <a class="dl-link" href="https://github.com/fymunotbready-ctrl/agentweir/releases/download/v0.4.0/agentweir-v0.4.0-macos-arm64.tar.gz">Apple silicon · arm64 <span>.tar.gz</span></a>
+          <a class="dl-link" href="https://github.com/fymunotbready-ctrl/agentweir/releases/download/v0.4.0/agentweir-v0.4.0-macos-x86_64.tar.gz">Intel · x86_64 <span>.tar.gz</span></a>
+        </div>
+        <div class="dl-card glass">
+          <span class="os">Linux</span>
+          <h3>Linux</h3>
+          <p>x86_64 or arm64 (aarch64).</p>
+          <a class="dl-link" href="https://github.com/fymunotbready-ctrl/agentweir/releases/download/v0.4.0/agentweir-v0.4.0-linux-x86_64.tar.gz">x86_64 <span>.tar.gz</span></a>
+          <a class="dl-link" href="https://github.com/fymunotbready-ctrl/agentweir/releases/download/v0.4.0/agentweir-v0.4.0-linux-arm64.tar.gz">arm64 <span>.tar.gz</span></a>
+        </div>
+        <div class="dl-card glass">
+          <span class="os">Windows</span>
+          <h3>Windows</h3>
+          <p>No native Windows build yet. Run the Linux build in WSL2.</p>
+          <a class="dl-link" href="https://github.com/fymunotbready-ctrl/agentweir/releases/download/v0.4.0/agentweir-v0.4.0-linux-x86_64.tar.gz">Intel or AMD · Linux x86_64 <span>.tar.gz</span></a>
+          <p class="dl-note">WSL2 is not tested by us. The binary runs inside the Linux shell.</p>
+        </div>
+      </div>
+
+      <p class="dl-foot reveal">
+        All downloads: <a href="https://github.com/fymunotbready-ctrl/agentweir/releases/tag/v0.4.0" rel="noopener">release v0.4.0</a> ·
+        <a href="https://github.com/fymunotbready-ctrl/agentweir/releases/download/v0.4.0/SHA256SUMS" rel="noopener">SHA256SUMS</a> ·
+        <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">build from source</a>
+      </p>
+
+      <h3 class="sub-head reveal">Install in four commands</h3>
       <div class="grid" style="gap:14px">
         <div class="code reveal">
-          <div class="code-head"><span>1 — install with the checksum-checked script</span><button class="copy" type="button" data-copy="self">Copy</button></div>
+          <div class="code-head"><span>1 — install with the checksum-checked script (macOS, Linux, WSL2)</span><button class="copy" type="button" data-copy="self">Copy</button></div>
           <pre>curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh
 agentweir selftest</pre>
         </div>
@@ -260,7 +308,15 @@ agentweir selftest</pre>
         </div>
       </div>
 
-      <p style="color:var(--muted);font-size:13px;margin:14px 0 18px">Prefer a tarball? The release page holds <code style="font-family:var(--mono)">agentweir-v0.4.0-macos-arm64.tar.gz</code> and <code style="font-family:var(--mono)">SHA256SUMS</code>. The script above checks the checksum for you and stops if it does not match.</p>
+      <div class="code reveal" style="margin-top:14px">
+        <div class="code-head"><span>Windows — install WSL2 first, then use the script inside it</span><button class="copy" type="button" data-copy="self">Copy</button></div>
+        <pre># PowerShell, as administrator:
+wsl --install
+# In the Ubuntu shell that opens:
+curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh</pre>
+      </div>
+
+      <p style="color:var(--muted);font-size:13px;margin:14px 0 18px">Prefer a tarball? Unpack it and run <code style="font-family:var(--mono)">./agentweir</code>. The install script above picks the file for your machine, checks the checksum and stops if it does not match.</p>
 
       <div class="card glass reveal" style="margin-top:18px">
         <h3>Troubleshooting</h3>
@@ -282,7 +338,7 @@ agentweir selftest</pre>
           <h3 style="font-size:19px">Free</h3>
           <div class="amount">$0</div>
           <ul>
-            <li>The full binary for macOS arm64</li>
+            <li>The full binary for macOS and Linux, Windows via WSL2</li>
             <li>Policy presets, proxy mode, <code style="font-family:var(--mono)">--confine</code> on Linux and macOS</li>
             <li>Hash-chained log, HTML report, signed checkpoint</li>
             <li>Source available on GitHub</li>
@@ -331,7 +387,7 @@ agentweir selftest</pre>
         <div class="foot-col">
           <h4>Contact</h4>
           <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
-          <a href="mailto:[EMAIL]">[EMAIL]</a>
+          <a href="mailto:rickbusiness52@gmail.com">rickbusiness52@gmail.com</a>
         </div>
       </div>
     </div>
@@ -339,9 +395,7 @@ agentweir selftest</pre>
       <span>© 2026 agentweir. Source-available, not free for commercial resale.</span>
       <span>
         <a href="privacy.html">Privacy</a> ·
-        <a href="terms.html">Terms</a> ·
-        Also from us: <a href="[MAIN STARTUP URL]">[MAIN STARTUP URL]</a>
-      </span>
+        <a href="terms.html">Terms</a>      </span>
     </div>
   </div>
 </footer>

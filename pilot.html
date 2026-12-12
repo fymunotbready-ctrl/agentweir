@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Request a team pilot — agentweir</title>
+<meta name="description" content="Request a two-week agentweir pilot for one repository or one CI job. We write the policy with you and review the blocked-host evidence together.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Request a team pilot — agentweir">
+<meta property="og:description" content="Two weeks, one repository, an evidence pack your reviewer can open without the tool.">
+<meta property="og:image" content="https://fymunotbready-ctrl.github.io/agentweir/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M32 12 52 22v20L32 52 12 42V22z' fill='none' stroke='%234da2ff' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%235ad6ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="nav-wrap">
+  <nav class="nav glass" aria-label="Main">
+    <a class="brand" href="index.html">agent<span>weir</span></a>
+    <div class="nav-links">
+      <a href="index.html#how">How it works</a>
+      <a href="docs.html">Docs</a>
+      <a href="security.html">Security</a>
+      <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
+    </div>
+    <a class="btn btn-primary btn-sm" href="pilot.html" aria-current="page">Book a demo</a>
+  </nav>
+</div>
+
+<main id="main">
+  <section class="page-head">
+    <div class="wrap">
+      <p class="eyebrow">Team pilot</p>
+      <h1>Two weeks. One repository. Real evidence.</h1>
+      <p>Tell us what your agents run today. We will reply with a short scope, a price, and the dates. Nothing starts until you agree in writing.</p>
+    </div>
+  </section>
+
+  <section class="section-tight">
+    <div class="wrap">
+      <div class="grid" style="grid-template-columns:minmax(0,1.15fr) minmax(0,0.85fr);align-items:start">
+        <div class="card glass" style="padding:30px">
+          <form class="form" id="pilot-form" action="[FORM ENDPOINT]" method="post" novalidate>
+            <div class="form-row">
+              <div class="field">
+                <label for="name">Name <span class="req" aria-hidden="true">*</span></label>
+                <input id="name" name="name" type="text" autocomplete="name" required aria-required="true" placeholder="Ada Lovelace">
+                <span class="err" role="alert"></span>
+              </div>
+              <div class="field">
+                <label for="email">Work email <span class="req" aria-hidden="true">*</span></label>
+                <input id="email" name="email" type="email" inputmode="email" autocomplete="email" required aria-required="true" placeholder="ada@company.com">
+                <span class="err" role="alert"></span>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="field">
+                <label for="company">Company <span class="req" aria-hidden="true">*</span></label>
+                <input id="company" name="company" type="text" autocomplete="organization" required aria-required="true" placeholder="Company name">
+                <span class="err" role="alert"></span>
+              </div>
+              <div class="field">
+                <label for="role">Your role <span class="req" aria-hidden="true">*</span></label>
+                <input id="role" name="role" type="text" autocomplete="organization-title" required aria-required="true" placeholder="Security engineer, platform lead…">
+                <span class="err" role="alert"></span>
+              </div>
+            </div>
+            <div class="field">
+              <label for="agents">Which agents do you run? <span class="req" aria-hidden="true">*</span></label>
+              <input id="agents" name="agents" type="text" required aria-required="true" placeholder="Claude Code, Cursor, Copilot, an internal agent…">
+              <span class="err" role="alert"></span>
+            </div>
+            <div class="field">
+              <label for="message">What should the pilot cover?</label>
+              <textarea id="message" name="message" placeholder="One repository or CI job, what the agent is allowed to reach today, and what your reviewer needs to see."></textarea>
+              <span class="err" role="alert"></span>
+            </div>
+
+            <div class="hp" aria-hidden="true">
+              <label for="website">Leave this field empty</label>
+              <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+            </div>
+
+            <p class="form-note">We use your details to reply about the pilot. No newsletter, no tracking pixels. See <a href="privacy.html">Privacy</a>.</p>
+            <div>
+              <button class="btn btn-accent" type="submit" style="width:100%">Request a team pilot</button>
+              <p class="form-note" id="form-status" role="status" style="margin-top:10px"></p>
+            </div>
+          </form>
+
+          <div class="success" id="pilot-success" tabindex="-1" hidden>
+            <h2>Request received.</h2>
+            <p>We reply within two working days, from a person, with a scope and a price.</p>
+            <p style="margin-top:14px"><strong style="color:var(--ink)">What happens next</strong></p>
+            <ol style="color:var(--muted-2);margin:10px 0 0 20px;padding:0;font-size:15px;line-height:1.8">
+              <li>A 20-minute call about what your agent can reach today.</li>
+              <li>A one-page scope: repository, hosts, dates, price.</li>
+              <li>Two weeks of logs and a report you can read without the tool.</li>
+            </ol>
+            <p data-preview-note hidden style="margin-top:18px;color:var(--warn);font-size:13px">
+              Preview build: no form endpoint is set, so nothing was sent and this message was not stored.
+              Set the form action before publishing.
+            </p>
+          </div>
+        </div>
+
+        <div style="display:grid;gap:16px">
+          <div class="card glass">
+            <h3>What you get</h3>
+            <p>A policy file for your setup, two weeks of blocked-host evidence, an HTML report, and a written summary of what the agent tried to reach.</p>
+          </div>
+          <div class="card glass">
+            <h3>What we ask</h3>
+            <p>One repository or CI job, one person who can say yes, and 30 minutes at the start and the end. No production secrets.</p>
+          </div>
+          <div class="card glass">
+            <h3>What we do not claim</h3>
+            <p>No SOC 2, no ISO 27001, no independent review, no customers yet. If you need those first, this is not ready for you and we will say so.</p>
+          </div>
+          <div class="card glass">
+            <h3>Prefer email?</h3>
+            <p><a href="mailto:rickbusiness52@gmail.com">rickbusiness52@gmail.com</a></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="index.html">agent<span>weir</span></a>
+        <p>A local, default-deny network sandbox with a hash-chained audit log for AI coding agents. Early prototype, v0.4.0.</p>
+      </div>
+      <div class="foot-cols">
+        <div class="foot-col">
+          <h4>Product</h4>
+          <a href="index.html#how">How it works</a>
+          <a href="index.html#install">Install</a>
+          <a href="index.html#pricing">Pricing</a>
+          <a href="pilot.html">Team pilot</a>
+        </div>
+        <div class="foot-col">
+          <h4>Read</h4>
+          <a href="docs.html">Docs</a>
+          <a href="security.html">Security</a>
+          <a href="blog/what-your-coding-agent-tried-to-reach.html">Blog</a>
+        </div>
+        <div class="foot-col">
+          <h4>Contact</h4>
+          <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
+          <a href="mailto:rickbusiness52@gmail.com">rickbusiness52@gmail.com</a>
+        </div>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 agentweir. Source-available, not free for commercial resale.</span>
+      <span><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

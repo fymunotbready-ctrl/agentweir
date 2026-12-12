@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs — agentweir</title>
+<meta name="description" content="Commands, policy format and the audit log format for agentweir v0.4.0. A stub with the real commands the binary prints today.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Docs — agentweir">
+<meta property="og:description" content="Commands, policy format and audit log format for agentweir v0.4.0.">
+<meta property="og:image" content="https://fymunotbready-ctrl.github.io/agentweir/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M32 12 52 22v20L32 52 12 42V22z' fill='none' stroke='%234da2ff' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%235ad6ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="nav-wrap">
+  <nav class="nav glass" aria-label="Main">
+    <a class="brand" href="index.html">agent<span>weir</span></a>
+    <div class="nav-links">
+      <a href="index.html#how">How it works</a>
+      <a href="docs.html" aria-current="page">Docs</a>
+      <a href="security.html">Security</a>
+      <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
+    </div>
+    <a class="btn btn-primary btn-sm" href="pilot.html">Book a demo</a>
+  </nav>
+</div>
+
+<main id="main">
+  <section class="page-head">
+    <div class="wrap">
+      <p class="eyebrow">Documentation</p>
+      <h1>Six commands and one log.</h1>
+      <p>This page is a stub for v0.4.0. Every command below exists in the binary and prints the output shown. The full reference ships in the repository under <code style="font-family:var(--mono)">docs/</code>.</p>
+    </div>
+  </section>
+
+  <section class="section-tight">
+    <div class="wrap-narrow prose">
+      <h2>Commands</h2>
+      <ul>
+        <li><code>agentweir init --preset claude-code policy.conf</code> — writes a policy file from a preset. Read it before you use it.</li>
+        <li><code>agentweir run --policy policy.conf --log audit.jsonl -- CMD</code> — runs a command in enforce mode through the local proxy.</li>
+        <li><code>agentweir report audit.jsonl</code> — a table of allowed and blocked hosts, with record counts.</li>
+        <li><code>agentweir evidence audit.jsonl --out report.html</code> — a self-contained HTML report.</li>
+        <li><code>agentweir checkpoint audit.jsonl --key key.txt</code> — signs the current end of the chain with a key file.</li>
+        <li><code>agentweir verify audit.jsonl --key key.txt</code> — checks the chain and the signed checkpoint.</li>
+      </ul>
+
+      <h2>A first run</h2>
+      <pre style="overflow-x:auto;background:rgba(6,8,11,.8);border:1px solid rgba(255,255,255,.09);border-radius:16px;padding:16px;font:12.5px/1.7 var(--mono);color:#d6e2ef"><code>./agentweir init --preset claude-code policy.conf
+./agentweir run --policy policy.conf --log audit.jsonl -- \
+  sh -c 'curl -sS -m 3 https://example.com'
+./agentweir report audit.jsonl
+./agentweir evidence audit.jsonl --out report.html
+./agentweir checkpoint audit.jsonl --key key.txt
+./agentweir verify audit.jsonl --key key.txt</code></pre>
+
+      <h2>Policy format</h2>
+      <p>The file is plain text. Lines that matter:</p>
+      <ul>
+        <li><code>allow = host:port</code> — exact host and port. <code>*.example.com:443</code> allows any subdomain.</li>
+        <li>Anything not listed is blocked. That is the default.</li>
+        <li>The generated file carries a review line because the preset list is a starting point, not a guarantee.</li>
+      </ul>
+
+      <h2>The audit log</h2>
+      <p>One JSON object per line in <code>audit.jsonl</code>. Each record holds a sequence number, a timestamp, the event type, the decision, and a hash that commits to the record before it. <code>verify</code> recomputes the chain and names the first record that does not match.</p>
+      <p>A checkpoint file beside the log records the record count and last hash, signed with HMAC-SHA256 when you pass a key. Without a checkpoint, records cut from the end of the log would not be detected.</p>
+
+      <h2>Limits</h2>
+      <p>Proxy mode does not restrict a program that ignores proxy settings. HTTPS content is not inspected. There is no independent security review. Read <a href="index.html#limits">the limits section</a> and <a href="security.html">the security page</a> before you rely on any of this.</p>
+
+      <p style="margin-top:32px"><a class="btn" href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">Read the source on GitHub</a></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="index.html">agent<span>weir</span></a>
+        <p>A local, default-deny network sandbox with a hash-chained audit log for AI coding agents. Early prototype, v0.4.0.</p>
+      </div>
+      <div class="foot-cols">
+        <div class="foot-col">
+          <h4>Product</h4>
+          <a href="index.html#how">How it works</a>
+          <a href="index.html#install">Install</a>
+          <a href="index.html#pricing">Pricing</a>
+          <a href="pilot.html">Team pilot</a>
+        </div>
+        <div class="foot-col">
+          <h4>Read</h4>
+          <a href="docs.html">Docs</a>
+          <a href="security.html">Security</a>
+          <a href="blog/what-your-coding-agent-tried-to-reach.html">Blog</a>
+        </div>
+        <div class="foot-col">
+          <h4>Contact</h4>
+          <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
+          <a href="mailto:rickbusiness52@gmail.com">rickbusiness52@gmail.com</a>
+        </div>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 agentweir. Source-available, not free for commercial resale.</span>
+      <span><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>
