@@ -90,6 +90,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build
         run: make
+      # Ubuntu 24.04 restricts unprivileged user namespaces by default, and the
+      # Landlock policy is applied inside the namespace `--confine` creates. This
+      # changes the test runner only, never the product, so the suite measures
+      # Landlock instead of skipping. Without it the test skips and says why.
+      - name: Allow unprivileged user namespaces (test runner only)
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Landlock filesystem confinement (Linux 5.13+)
         run: python3 tests/test_landlock.py ./agentweir
   getting-started:

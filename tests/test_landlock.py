@@ -51,6 +51,10 @@ def unavailability():
         os.remove(PROBE)
     r = run("run", "--confine", "--policy", POL, "--log", log, "--",
             "sh", "-c", 'echo x > "%s"' % PROBE, timeout=60)
+    if r.returncode == 2:
+        # The kernel refused the network namespace, so Landlock (which is applied
+        # inside it) was never reached. Nothing was tested either way.
+        return "kernel refused confinement (exit 2: unprivileged user namespaces blocked)"
     if os.path.exists(PROBE):
         try:
             os.remove(PROBE)
