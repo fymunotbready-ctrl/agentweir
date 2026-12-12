@@ -17,6 +17,14 @@ as macOS suite evidence until this is fixed. It passed again at `e6d214f` (run
 48541565156) on both macOS runners, so the failure looks intermittent, not
 permanent.
 
+## Landlock job: pass confirmed, checks unconfirmed
+
+The `landlock` CI job now drops the Ubuntu 24.04 unprivileged-user-namespace
+restriction on the runner and passes (run 48945055374, commit `8ef6ba4`). The job
+log needs admin rights to read, so whether the confinement checks ran or skipped
+is not confirmed here. The suite prints the reason when it skips; read the log
+before quoting a number.
+
 ## Environment limits
 
 No open code blocker. These items cannot be checked from this build VM.

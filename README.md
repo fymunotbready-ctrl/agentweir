@@ -97,11 +97,17 @@ sed 's/^mode = .*/mode = monitor/' policy.example.conf > monitor.conf
 ## Other ways to run it
 
 ### Docker
+The image is published to GitHub Container Registry on every tag and every push to `main`, and CI runs `agentweir version` inside it:
+```
+docker pull ghcr.io/fymunotbready-ctrl/agentweir:latest
+docker run --rm ghcr.io/fymunotbready-ctrl/agentweir:latest version
+```
+Or build it yourself from this source:
 ```
 docker build -t agentweir .
 docker run --rm agentweir version
 ```
-By default the image runs as a proxy. Publish the port on localhost only: `docker run --rm -p 127.0.0.1:8899:8899 agentweir`. The image is built from this source, runs as a non-root user, and is untested on the maintainer's side so far: please report problems.
+By default the image runs as a proxy. Publish the port on localhost only: `docker run --rm -p 127.0.0.1:8899:8899 ghcr.io/fymunotbready-ctrl/agentweir:latest`. The image is built from this source and runs as a non-root user. The `docker compose` example is still untested on the maintainer's side: please report problems.
 
 **Container enforcement (stronger than the environment-variable mode).** `examples/docker-compose.yml` puts your agent on a network with no route to the internet; its only way out is through agentweir, so it cannot bypass the proxy by ignoring proxy settings:
 ```
