@@ -9,7 +9,7 @@ Items requiring human accounts/decisions. Never attempted by the agent.
   release is planned yet.
 - GitHub Pages is live at https://fymunotbready-ctrl.github.io/agentweir/
   (built from `main` and `/site`). Do not publish `/docs`.
-- Demo recording and launch posts: follow `docs/LAUNCH.md`.
+- Launch posts: follow `docs/LAUNCH.md`. There is no demo video.
 - GitHub OAuth app: create at github.com/settings/developers, set GITHUB_CLIENT_ID/SECRET/REDIRECT. Steps: docs/GITHUB_OAUTH_SETUP.md.
 - Homebrew tap: create repo fymunotbready-ctrl/homebrew-agentweir, set HOMEBREW_TAP_TOKEN. See RELEASING.md.
 - Hosting: choose provider (Fly.io/Render/VPS), create account, set DNS/domain.

@@ -16,7 +16,8 @@ Done and in `main`:
 - `install.sh`, the release workflow, the Homebrew formula template, and the
   landing page at `index.html` (repository root, which is what Pages serves).
 - The landing page is live at https://fymunotbready-ctrl.github.io/agentweir/.
-- This launch kit, `docs/DEMO_SCRIPT.md`, `FINAL_REPORT.md` and `STATUS.md`.
+- This launch kit, `docs/DEMO_SCRIPT.md`, `docs/SMOKE_TEST.md`, `FINAL_REPORT.md`
+  and `STATUS.md`.
 - The v0.4.0 release is published at
   https://github.com/fymunotbready-ctrl/agentweir/releases/tag/v0.4.0 with four
   tarballs and `SHA256SUMS`. The checksums match the downloaded files and the
@@ -24,7 +25,6 @@ Done and in `main`:
 
 Still needs the account owner:
 
-- Record the 60-90 second demo and upload it.
 - Post the launch text below.
 
 Nothing else on this page blocks a launch.
@@ -65,20 +65,12 @@ The repository is public now.
    from the phone browser. `v0.4.0` is published; `v0.3.0` is the old release.
 2. `README.md` with the 60-second demo, the honest limits block, and the
    comparison link. Done.
-3. One recording, 90 seconds, following `docs/DEMO_RECORD_CHECKLIST.md`. Terminal
-   only, no music, no logo animation. Recorded: <https://youtu.be/phzror3cAQA>,
-   embedded on the home page and linked from `README.md` and `docs/GO_TO_MARKET.md`.
-   The earlier take (<https://youtu.be/ie-9NYEVB54>) ends on a mistyped command;
-   keep it Unlisted. The owner confirmed the final frame of `phzror3cAQA` shows
-   `OK: ... chain valid`. The title and the custom thumbnail still need to be set
-   in YouTube Studio (Step 6 of the checklist).
-4. A single static page at `https://fymunotbready-ctrl.github.io/agentweir/` with
+3. A single static page at `https://fymunotbready-ctrl.github.io/agentweir/` with
    the same headline, the install one-liner, the demo and the limits:
    `index.html` at the repository root. GitHub Pages is free and needs no card.
    The live source is **root**, not `/site`: with `/site` selected the site served
    the README instead, so the pages are published at the root next to `README.md`.
-   Settings → Pages → Deploy from branch → `main` → `/ (root)`. Add the recording
-   to the page when it is uploaded.
+   Settings → Pages → Deploy from branch → `main` → `/ (root)`.
 
    **Never point Pages at `/docs`.** That folder is the commercial plan:
    `BUSINESS.md` (comps, ARR targets, exit math), `PAID_TIER.md` (pricing),
@@ -86,7 +78,7 @@ The repository is public now.
    internal status PDF. Publishing `/docs` would serve all of it from a public
    URL with no undo. The landing page lives at the root, in `index.html`,
    `pricing.html` and `trust.html`; keep business material out of those files too.
-5. A release note that says what is not done yet.
+4. A release note that says what is not done yet.
 
 ## Free hosting that does not ask for a card
 
@@ -107,13 +99,11 @@ evidence is worse than no product.
 Phone-only workflow that works today:
 
 - **Termux** (install from F-Droid, not the stale Play Store build):
-  `pkg install git clang make curl python asciinema`. `make` builds the binary on
+  `pkg install git clang make curl python`. `make` builds the binary on
   an arm64 phone; expect a slow first build. This path has not been tested on a
   phone by the maintainer — treat it as "expected, unverified" until someone does.
 - **GitHub web UI** for edits, releases, Pages, and reading CI logs. Draft long
   posts as GitHub issues so the phone keyboard is not the bottleneck.
-- **asciinema** in Termux for the demo; `asciinema upload` returns a link, or
-  screen-record the terminal.
 - Avoid Codespaces and browser IDEs on a phone; they cost more attention than they
   save.
 
@@ -151,7 +141,7 @@ logs is enough. Offer it, do not wait to be invited.
 
 ## First 30 days
 
-- **Week 1** — release, page, recording, README pass. Ask five people who use
+- **Week 1** — release, page, README pass. Ask five people who use
   coding agents to install it and report the first thing that confused them.
 - **Week 2** — Show HN plus two subreddits, one post each, spaced by days. Answer
   every comment the same day; that is the whole marketing budget.

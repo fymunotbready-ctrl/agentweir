@@ -2,7 +2,7 @@
 
 Every command below was run in this order before this file was written, on Linux
 x86_64, against the binary built from this tree. Expected output is quoted, not
-paraphrased. Keep the recording to one terminal, no cuts, so the blocks and the
+paraphrased. Keep the demo to one terminal, no cuts, so the blocks and the
 verification are visibly the same session.
 
 Setup once: install per `README.md`, then work in an empty directory.

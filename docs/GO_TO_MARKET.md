@@ -20,7 +20,6 @@ Do not build another feature until a stranger has paid for something.
 | **One-page buyer summary** (`docs/ONE_PAGER.md`) | done 2026-12-12 | – |
 | **Pilot agreement template** (`docs/PILOT_AGREEMENT.md`) | done 2026-12-12 | lawyer/guardian reads it |
 | **Docker image published to GHCR** (`.github/workflows/image.yml`) | written, first run must be checked | – |
-| Demo recording, 60–90 s | **missing** | you, or a friend |
 | Homebrew tap | **missing** | you (`HOMEBREW_TAP_TOKEN`) |
 | 100 named prospects | **missing** | you |
 | 1 paid invoice | **missing** | you |
@@ -183,8 +182,7 @@ else on this page matters.
 
 - **After 1 paid invoice:** register the firm (guardian as signatory), open the
   business bank account, publish the real price list.
-- **After 3 paid pilots:** turn on the Team tier, start the Homebrew tap, record
-  the demo properly.
+- **After 3 paid pilots:** turn on the Team tier and start the Homebrew tap.
 - **After 10 paying teams:** pay for an independent review, then write the
   security page with the report attached.
 - **Before any of that:** do not build SSO, a hosted dashboard, a billing system
@@ -194,14 +192,8 @@ else on this page matters.
 
 - [ ] Publish the pricing and trust pages (done; confirm on the live site).
 - [ ] Check the Docker image workflow ran and `docker pull` works.
-- [x] Record 90 seconds following `docs/DEMO_RECORD_CHECKLIST.md`:
-  <https://youtu.be/phzror3cAQA>, on the page. Three still frames show the six
-  commands and the blocked requests. The owner watched the last 10 seconds on
-  12 December 2026 and confirmed it ends on `OK: chain valid`.
-- [ ] Optional: set the YouTube title to
-  `AgentWeir demo: block a request, verify the log`. The owner has a thumbnail
-  they chose; the title and the picture do not block a sale, so this stays
-  optional. The video plays on the site either way.
+- [x] No demo video. The site shows the terminal replay instead, and
+  `README.md` lists the same commands as text.
 - [ ] Write 100 prospect rows.
 - [ ] Send 20 emails a day for 10 working days.
 - [ ] Hold 5 calls; write the answers down.

@@ -54,9 +54,9 @@ make
 
 ## Try it
 
-**Watch the recorded demo:** <https://youtu.be/phzror3cAQA> (YouTube, 90 seconds). It shows the tool on a first run. The commands below are the same steps as text, so you can check each one yourself.
+The commands below are the same steps the tool runs, so you can check each one yourself.
 
-### 15-second demo (recording script: scripts/demo-recording.sh)
+### 15-second demo (script: scripts/demo-recording.sh)
 ```
 agentweir selftest && agentweir init && agentweir demo
 ```
