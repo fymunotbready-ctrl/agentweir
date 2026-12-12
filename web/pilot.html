@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Request a team pilot — agentweir</title>
-<meta name="description" content="Request a two-week agentweir pilot for one repository or one CI job. We write the policy with you and review the blocked-host evidence together.">
+<title>Book a demo — agentweir</title>
+<meta name="description" content="Book a short demo of agentweir. We run it on your repository and show you what your coding agent tried to reach, with a log you can verify yourself.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Request a team pilot — agentweir">
-<meta property="og:description" content="Two weeks, one repository, an evidence pack your reviewer can open without the tool.">
+<meta property="og:title" content="Book a demo — agentweir">
+<meta property="og:description" content="See what your agent gets through. A short demo on your own repository.">
 <meta property="og:image" content="https://fymunotbready-ctrl.github.io/agentweir/assets/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M32 12 52 22v20L32 52 12 42V22z' fill='none' stroke='%234da2ff' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%235ad6ff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M32 12 52 22v20L32 52 12 42V22z' fill='none' stroke='%23c9ced6' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23ffffff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/site.css">
 </head>
 <body>
@@ -34,16 +34,16 @@
 <main id="main">
   <section class="page-head">
     <div class="wrap">
-      <p class="eyebrow">Team pilot</p>
-      <h1>Two weeks. One repository. Real evidence.</h1>
-      <p>Tell us what your agents run today. We will reply with a short scope, a price, and the dates. Nothing starts until you agree in writing.</p>
+      <p class="eyebrow">Book a demo</p>
+      <h1><span class="shade">See what your agent gets through.</span></h1>
+      <p>Book a short call. We run agentweir on your repository and show you the hosts your agent tried to reach. You keep the log and the report.</p>
     </div>
   </section>
 
   <section class="section-tight">
     <div class="wrap">
-      <div class="grid" style="grid-template-columns:minmax(0,1.15fr) minmax(0,0.85fr);align-items:start">
-        <div class="card glass" style="padding:30px">
+      <div class="split">
+        <div class="card glass">
           <form class="form" id="pilot-form" action="https://api.web3forms.com/submit" method="post" novalidate>
             <input type="hidden" name="access_key" value="40900b4d-cbf6-42ef-8ef4-47dcc9d17cf8">
             <input type="hidden" name="subject" value="agentweir demo request">
@@ -60,26 +60,19 @@
                 <span class="err" role="alert"></span>
               </div>
             </div>
-            <div class="form-row">
-              <div class="field">
-                <label for="company">Company <span class="req" aria-hidden="true">*</span></label>
-                <input id="company" name="company" type="text" autocomplete="organization" required aria-required="true" placeholder="Company name">
-                <span class="err" role="alert"></span>
-              </div>
-              <div class="field">
-                <label for="role">Your role <span class="req" aria-hidden="true">*</span></label>
-                <input id="role" name="role" type="text" autocomplete="organization-title" required aria-required="true" placeholder="Security engineer, platform lead…">
-                <span class="err" role="alert"></span>
-              </div>
-            </div>
             <div class="field">
-              <label for="agents">Which agents do you run? <span class="req" aria-hidden="true">*</span></label>
-              <input id="agents" name="agents" type="text" required aria-required="true" placeholder="Claude Code, Cursor, Copilot, an internal agent…">
+              <label for="company">Company</label>
+              <input id="company" name="company" type="text" autocomplete="organization" placeholder="Company name">
               <span class="err" role="alert"></span>
             </div>
             <div class="field">
-              <label for="message">What should the pilot cover?</label>
-              <textarea id="message" name="message" placeholder="One repository or CI job, what the agent is allowed to reach today, and what your reviewer needs to see."></textarea>
+              <label for="agents">What does your agent work on?</label>
+              <input id="agents" name="agents" type="text" placeholder="Claude Code on a Node service, an internal agent…">
+              <span class="err" role="alert"></span>
+            </div>
+            <div class="field">
+              <label for="message">What should we look at?</label>
+              <textarea id="message" name="message" placeholder="The repository, and anything the agent is allowed to reach today."></textarea>
               <span class="err" role="alert"></span>
             </div>
 
@@ -90,20 +83,15 @@
 
             <p class="form-note">Your details go to a form service and then to our inbox, so that we can reply. No newsletter, no tracking pixels. See <a href="privacy.html">Privacy</a>.</p>
             <div>
-              <button class="btn btn-accent" type="submit" style="width:100%">Request a team pilot</button>
-              <p class="form-note" id="form-status" role="status" style="margin-top:10px"></p>
+              <button class="btn btn-accent" type="submit" style="width:100%">Send request</button>
+              <p class="form-note" id="form-status" role="status" style="margin-top:12px"></p>
             </div>
           </form>
 
           <div class="success" id="pilot-success" tabindex="-1" hidden>
-            <h2>Request received.</h2>
-            <p>We reply within two working days, from a person, with a scope and a price.</p>
-            <p style="margin-top:14px"><strong style="color:var(--ink)">What happens next</strong></p>
-            <ol style="color:var(--muted-2);margin:10px 0 0 20px;padding:0;font-size:15px;line-height:1.8">
-              <li>A 20-minute call about what your agent can reach today.</li>
-              <li>A one-page scope: repository, hosts, dates, price.</li>
-              <li>Two weeks of logs and a report you can read without the tool.</li>
-            </ol>
+            <h2>Request sent.</h2>
+            <p>We reply within two working days, from a person, to the address you gave.</p>
+            <p style="margin-top:14px">Then we pick a time for a short call and look at your repository together.</p>
             <p data-preview-note hidden style="margin-top:18px;color:var(--warn);font-size:13px">
               Preview build: no form endpoint is set, so nothing was sent and this message was not stored.
               Set the form action before publishing.
@@ -111,14 +99,14 @@
           </div>
         </div>
 
-        <div style="display:grid;gap:16px">
+        <div class="stack">
           <div class="card glass">
             <h3>What you get</h3>
-            <p>A policy file for your setup, two weeks of blocked-host evidence, an HTML report, and a written summary of what the agent tried to reach.</p>
+            <p>A policy file for your setup, the blocked-host log from your own run, an HTML report, and a short written summary.</p>
           </div>
           <div class="card glass">
             <h3>What we ask</h3>
-            <p>One repository or CI job, one person who can say yes, and 30 minutes at the start and the end. No production secrets.</p>
+            <p>One repository or CI job, and one person who can say yes. No production secrets.</p>
           </div>
           <div class="card glass">
             <h3>What we do not claim</h3>
@@ -147,7 +135,7 @@
           <a href="index.html#how">How it works</a>
           <a href="index.html#install">Install</a>
           <a href="index.html#pricing">Pricing</a>
-          <a href="pilot.html">Team pilot</a>
+          <a href="pilot.html">Book a demo</a>
         </div>
         <div class="foot-col">
           <h4>Read</h4>

@@ -332,11 +332,7 @@
 
     var rules = {
       name: function (v) { return v.trim().length >= 2; },
-      email: function (v) { return /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v.trim()); },
-      company: function (v) { return v.trim().length >= 2; },
-      role: function (v) { return v.trim().length >= 2; },
-      agents: function (v) { return v.trim().length >= 1; },
-      message: function () { return true; }
+      email: function (v) { return /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v.trim()); }
     };
 
     function fieldOf(input) { return input.closest(".field"); }
@@ -346,7 +342,7 @@
       if (!field) return ok;
       var err = field.querySelector(".err");
       input.setAttribute("aria-invalid", ok ? "false" : "true");
-      if (err) err.textContent = ok ? "" : "Please fill this in." + (input.name === "email" ? " Use a work email." : "");
+      if (err) err.textContent = ok ? "" : (input.name === "email" ? "Add a valid email address." : "Please fill this in.");
       return ok;
     }
 
@@ -411,7 +407,7 @@
       }).catch(function (err) {
         if (window.console && console.warn) console.warn("pilot form:", err && err.message);
         if (status) status.textContent = "The form could not send. Email rickbusiness52@gmail.com instead.";
-        if (btn) { btn.disabled = false; btn.textContent = "Request a team pilot"; }
+        if (btn) { btn.disabled = false; btn.textContent = "Send request"; }
       });
     });
 
