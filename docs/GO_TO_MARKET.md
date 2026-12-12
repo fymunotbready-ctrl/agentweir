@@ -194,7 +194,7 @@ else on this page matters.
 
 - [ ] Publish the pricing and trust pages (done; confirm on the live site).
 - [ ] Check the Docker image workflow ran and `docker pull` works.
-- [ ] Record 60–90 seconds following `docs/DEMO_SCRIPT.md`; add it to the page.
+- [x] Record 60–90 seconds following `docs/DEMO_SCRIPT.md`; added to the page and the README: <https://youtu.be/ie-9NYEVB54>.
 - [ ] Write 100 prospect rows.
 - [ ] Send 20 emails a day for 10 working days.
 - [ ] Hold 5 calls; write the answers down.
