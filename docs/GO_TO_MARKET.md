@@ -196,9 +196,12 @@ else on this page matters.
 - [ ] Check the Docker image workflow ran and `docker pull` works.
 - [x] Record 90 seconds following `docs/DEMO_RECORD_CHECKLIST.md`:
   <https://youtu.be/phzror3cAQA>, on the page. Three still frames show the six
-  commands and the blocked requests. The last frame is not confirmed; the owner
-  must watch the last 10 seconds and check it ends on `OK: chain valid`. The
-  custom thumbnail still shows the old "FIREWALL FOR AI AGENTS" image.
+  commands and the blocked requests. The owner watched the last 10 seconds on
+  12 December 2026 and confirmed it ends on `OK: chain valid`.
+- [ ] Set the YouTube title to `AgentWeir demo: block a request, verify the log`
+  and upload `thumbnail-1280x720.png` as the custom thumbnail. The owner does
+  this in the YouTube Studio app (Step 6 of the checklist). Until then the
+  listing shows the old title and the old "FIREWALL FOR AI AGENTS" image.
 - [ ] Write 100 prospect rows.
 - [ ] Send 20 emails a day for 10 working days.
 - [ ] Hold 5 calls; write the answers down.

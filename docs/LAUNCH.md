@@ -69,7 +69,9 @@ The repository is public now.
    only, no music, no logo animation. Recorded: <https://youtu.be/phzror3cAQA>,
    embedded on the home page and linked from `README.md` and `docs/GO_TO_MARKET.md`.
    The earlier take (<https://youtu.be/ie-9NYEVB54>) ends on a mistyped command;
-   keep it Unlisted.
+   keep it Unlisted. The owner confirmed the final frame of `phzror3cAQA` shows
+   `OK: ... chain valid`. The title and the custom thumbnail still need to be set
+   in YouTube Studio (Step 6 of the checklist).
 4. A single static page at `https://fymunotbready-ctrl.github.io/agentweir/` with
    the same headline, the install one-liner, the demo and the limits:
    `index.html` at the repository root. GitHub Pages is free and needs no card.

@@ -164,9 +164,16 @@ Store if it is not there. Sign in with the same account.
    https://fymunotbready-ctrl.github.io/agentweir/
    ```
 
-5. Thumbnail: use the picture `thumbnail-1280x720.png` from this project. Save it
-   to your phone photos first.
-   - Tap the thumbnail, then **Upload thumbnail** (or **Change**).
+5. Thumbnail: open this link on the phone and save the picture to your photos:
+
+   ```
+   https://fymunotbready-ctrl.github.io/agentweir/thumbnail-1280x720.png
+   ```
+
+   Tap and hold the picture, then tap **Save image** (iPhone) or **Download
+   image** (Android). It is 1280×720.
+   - In YouTube Studio, tap the thumbnail, then **Upload thumbnail** (or
+     **Change**).
    - Choose that photo. Tap **Save**.
    - YouTube asks you to verify your phone number before you can upload your own
      thumbnail. If it asks, do it once. It is free.
@@ -206,4 +213,6 @@ Those words are not true, and a buyer will test them.
 ## Files
 
 - Script with the reason for each step: `docs/DEMO_SCRIPT.md`
-- Thumbnail, 1280×720: `docs/thumbnail-1280x720.png`
+- Thumbnail, 1280×720: `docs/thumbnail-1280x720.png`, also published at
+  <https://fymunotbready-ctrl.github.io/agentweir/thumbnail-1280x720.png> so the
+  phone can open it. Same file, no edit.
