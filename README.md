@@ -14,7 +14,7 @@ Records which servers a program connects to, helps you turn that record into an 
 
 **How it relates to commercial agent-security platforms.** Zenity, Clutch, Entro, Reco, Hush and Asymptote sell enterprise consoles that connect to your SaaS, cloud and identity providers through APIs, priced per discovered resource or in five- to six-figure annual contracts, and reached through a sales demo. AgentWeir is the local counterpart: one binary next to the agent, a default-deny host allowlist, and an audit log you can verify offline with no account and no telemetry. It is source-available, not free for commercial resale (see [License](#license)). The dated, sourced comparison of what each one actually sells, and where this is deliberately weaker, is in [`docs/COMPARISON.md`](docs/COMPARISON.md).
 
-The install one-liner, the verified demo and the full limits list are also on the project page: [fymunotbready-ctrl.github.io/agentweir](https://fymunotbready-ctrl.github.io/agentweir/).
+The install one-liner, the verified demo and the full limits list are also on the project page: [fymunotbready-ctrl.github.io/agentweir](https://fymunotbready-ctrl.github.io/agentweir/). What is free and what is sold is on the [pricing page](https://fymunotbready-ctrl.github.io/agentweir/pricing.html); the reviewer-facing summary of data handling, access and the honest gaps is on the [trust page](https://fymunotbready-ctrl.github.io/agentweir/trust.html).
 
 ## Install
 

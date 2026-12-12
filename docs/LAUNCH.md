@@ -29,6 +29,13 @@ Still needs the account owner:
 
 Nothing else on this page blocks a launch.
 
+Buyer-facing pages added 2026-12-12: `site/pricing.html` (free / Team / Enterprise,
+pilot by invoice), `site/trust.html` (data handling, access, supply chain, honest
+gaps), and the sales assets `docs/ONE_PAGER.md`, `docs/SECURITY_QUESTIONNAIRE.md`,
+`docs/PILOT_AGREEMENT.md` and `docs/GO_TO_MARKET.md`. Docker images publish to
+GHCR from `.github/workflows/image.yml` on a tag or on `main`; check the first
+Actions run before quoting `docker pull ghcr.io/fymunotbready-ctrl/agentweir`.
+
 ## What is being launched
 
 The CLI is the product. `agentweir` installs from GitHub Releases, runs locally,

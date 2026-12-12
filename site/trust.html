@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agentweir — trust and security overview</title>
+<meta name="description" content="What AgentWeir stores, where data goes (nowhere), how to verify a log without trusting the vendor, and the limits a reviewer should know before an evaluation.">
+<style>
+  :root {
+    --bg: #0b0f14; --panel: #111821; --line: #223040; --text: #d7e0ea;
+    --muted: #8a9bad; --accent: #6ee7a8; --accent-dim: #2b6b4c; --warn: #f0c674;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.65 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 0.9em; }
+  .wrap { width: min(960px, calc(100% - 40px)); margin: 0 auto; }
+  header { border-bottom: 1px solid var(--line); padding: 18px 0; }
+  header .wrap { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .brand { font-family: ui-monospace, monospace; font-weight: 700; letter-spacing: -0.02em; font-size: 1.1rem; }
+  .brand span { color: var(--accent); }
+  nav { display: flex; gap: 18px; font-size: 0.9rem; flex-wrap: wrap; }
+  nav a { color: var(--muted); }
+  nav a:hover { color: var(--text); }
+  .hero { padding: 56px 0 8px; }
+  .kicker {
+    display: inline-block; margin-bottom: 18px; padding: 4px 10px;
+    border: 1px solid var(--accent-dim); border-radius: 999px;
+    color: var(--accent); font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  h1 { margin: 0 0 16px; font-size: clamp(1.9rem, 5vw, 2.9rem); line-height: 1.12; letter-spacing: -0.03em; }
+  .lede { color: var(--muted); max-width: 66ch; margin: 0 0 8px; }
+  section { padding: 32px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 1.28rem; letter-spacing: -0.02em; margin: 0 0 14px; }
+  h3 { font-size: 1rem; margin: 18px 0 6px; }
+  p, li { max-width: 74ch; }
+  .q { color: var(--muted); font-size: 0.92rem; margin: 14px 0 2px; }
+  .a { margin: 0 0 8px; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 8px 0 4px; }
+  .fact { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .fact b { display: block; font-size: 1.4rem; letter-spacing: -0.02em; }
+  .fact span { color: var(--muted); font-size: 0.86rem; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
+  .warn { border-left: 2px solid var(--warn); padding-left: 14px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  footer { border-top: 1px solid var(--line); padding: 28px 0 48px; color: var(--muted); font-size: 0.88rem; margin-top: 24px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="brand"><a href="index.html" style="color:inherit">agent<span>weir</span></a></div>
+    <nav>
+      <a href="index.html">Home</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="trust.html">Trust</a>
+      <a href="https://github.com/fymunotbready-ctrl/agentweir">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+
+    <div class="hero">
+      <div class="kicker">For reviewers · v0.4.0</div>
+      <h1>Check the claims yourself. That is the whole pitch.</h1>
+      <p class="lede">
+        This page answers the questions a security reviewer asks in the first
+        meeting. Where an answer is "we do not have that", it says so. Every claim
+        here has a file or a test behind it in the repository.
+      </p>
+    </div>
+
+    <section>
+      <div class="facts">
+        <div class="fact"><b>0</b><span>bytes sent to us. No telemetry, no account, no cloud call.</span></div>
+        <div class="fact"><b>1</b><span>binary, C++17, no third-party runtime dependency.</span></div>
+        <div class="fact"><b>760</b><span>checks in CI under AddressSanitizer and UBSan; 62 more under ThreadSanitizer.</span></div>
+        <div class="fact"><b>0</b><span>SOC 2, ISO 27001 or independent review. Not claimed, not implied.</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>What it does, in one paragraph</h2>
+      <p>
+        AgentWeir sits between an AI coding agent and the network and MCP servers it
+        uses. It applies a default-deny host allowlist, records every connect,
+        tool call, command and file write into one hash-chained JSONL log, and can
+        enforce the network limit in the kernel (Linux network namespace, macOS
+        seatbelt). The log can be verified by a third party, offline, with
+        <code>verify.py</code> or <code>verify.js</code>, without installing
+        AgentWeir and without contacting us.
+      </p>
+      <p class="q">What it is not</p>
+      <p class="a">
+        Not a sandbox by default. Not an HTTPS inspector. Not a DLP tool. Not a
+        prompt-injection detector. Not a replacement for endpoint security or a
+        SIEM. Not independently reviewed or certified. The full list is in
+        <a href="https://github.com/fymunotbready-ctrl/agentweir/blob/main/docs/KNOWN_LIMITS.md">KNOWN_LIMITS.md</a>.
+      </p>
+    </section>
+
+    <section>
+      <h2>Data handling</h2>
+
+      <p class="q">What data leaves the machine?</p>
+      <p class="a">None. The binary makes no network connections of its own and sends no telemetry. It runs offline. The only thing it writes is the log file you name.</p>
+
+      <p class="q">What is in the log?</p>
+      <p class="a">
+        Network events (host, port, method, byte counts), MCP tool calls (tool name,
+        argument hash, a redacted preview), process and file events (path, size,
+        SHA-256), and anything the agent chooses to report through
+        <code>emit</code>, marked <code>best_effort</code>. File contents are never
+        read or stored.
+      </p>
+
+      <p class="q">What about secrets?</p>
+      <p class="a">
+        Credential-shaped values (GitHub, OpenAI, AWS, Slack, Google, GitLab tokens,
+        JWTs, bearer tokens, <code>name=value</code> secrets, PEM blocks) are
+        replaced with <code>[REDACTED:&lt;hash prefix&gt;]</code> before the record is
+        written. This is pattern matching, not a guarantee: a secret in an unusual
+        shape can get through. <code>agentweir redact</code> shows what the filter
+        does before you trust it.
+      </p>
+
+      <p class="q">Is there a hosted service or a dashboard?</p>
+      <p class="a">No. A compose file exists for people who want to run the optional cloud API themselves. Nothing is hosted by us. For regulated and air-gapped buyers, that is a feature; for buyers who want a console, it is a gap.</p>
+    </section>
+
+    <section>
+      <h2>How to verify without trusting us</h2>
+      <p>
+        <code>agentweir evidence LOG --bundle evidence.zip</code> writes a zip holding
+        the log, its rotated files, the HTML report, <code>verify.py</code> and
+        <code>verify.js</code>. Both verifiers are single files with the same rules,
+        and neither needs AgentWeir, the source or a network connection.
+      </p>
+      <div class="box">
+        <p style="margin:0 0 8px"><code>python3 verify.py</code> or <code>node verify.js</code></p>
+        <p style="margin:0;color:var(--muted);font-size:0.9rem">
+          Exit <b>0</b>: chain valid and checkpoint matches. Exit <b>1</b>: it does
+          not, and the message names the record. Exit <b>3</b>: the chain is
+          self-consistent but there is no checkpoint, so cut-off records cannot be
+          ruled out. <b>3 is unproven, not a pass.</b>
+        </p>
+      </div>
+      <p class="q">What the log can and cannot detect</p>
+      <p class="a">
+        It detects edits, deletions, reordering and removed rotated files. Someone
+        with full write access can rebuild the whole chain or cut off the end unless
+        a signed checkpoint is held somewhere they cannot write. That limit is
+        written down in
+        <a href="https://github.com/fymunotbready-ctrl/agentweir/blob/main/docs/log-threat-model.md">log-threat-model.md</a>,
+        and every statement there has a test.
+      </p>
+    </section>
+
+    <section>
+      <h2>Access and privilege</h2>
+      <table>
+        <tr><th>Question</th><th>Answer</th></tr>
+        <tr><td>Does it need root?</td><td>No. It runs as your user. Kernel confinement needs unprivileged user namespaces (Linux) or <code>sandbox-exec</code> (macOS).</td></tr>
+        <tr><td>Does it run a daemon?</td><td>No. It is a process you start and stop. There is no resident service and no listening port unless you run <code>proxy</code> yourself.</td></tr>
+        <tr><td>What does the Docker image run as?</td><td>UID 10001, a non-root user, with the proxy bound to localhost in the documented examples.</td></tr>
+        <tr><td>How do you revoke access?</td><td>Stop the process. There is no account, token or seat to revoke.</td></tr>
+        <tr><td>What is the default policy?</td><td>Deny everything not listed. Private and metadata addresses are refused even when a name resolves to them.</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>Supply chain and development</h2>
+      <p class="q">Can we build it ourselves from source?</p>
+      <p class="a">Yes. It needs a C++17 compiler and <code>make</code>, and downloads nothing. CI builds on Linux x86_64, Linux arm64, macOS arm64 and macOS Intel, and checks that the binary reports the tag it was built from.</p>
+
+      <p class="q">Do releases have checksums?</p>
+      <p class="a">Yes, <code>SHA256SUMS</code> ships with each release, and <code>install.sh</code> refuses to install a tarball whose checksum does not match.</p>
+
+      <p class="q">Are there third-party dependencies?</p>
+      <p class="a">No runtime dependencies. The C++ code uses the standard library and POSIX. The Python tools use the standard library only. Ed25519 is implemented in-tree against RFC 8032 test vectors.</p>
+
+      <p class="q">How are bugs handled?</p>
+      <p class="a">
+        <a href="https://github.com/fymunotbready-ctrl/agentweir/blob/main/SECURITY.md">SECURITY.md</a>
+        says how to report one privately: fymunotbready@gmail.com. There is no bug
+        bounty and no response-time SLA today.
+      </p>
+    </section>
+
+    <section>
+      <h2>The honest gaps</h2>
+      <ul>
+        <li><strong>No independent security review, no SOC 2, no ISO 27001, no pen-test report.</strong> Do not treat this as a vendor with an attestation. It is a small tool with a large test suite.</li>
+        <li><strong>One maintainer.</strong> Continuity is a real risk, and the licence is the mitigation: FSL becomes plain MIT two years after each release, so the code cannot be locked away from you.</li>
+        <li><strong>No connectors.</strong> No AWS, Okta, GitHub org or M365 inventory. It sees what runs under it and nothing else.</li>
+        <li><strong>Windows is unsupported.</strong> WSL2 instructions only, and untested on WSL.</li>
+        <li><strong>The newest code is the confinement path.</strong> It is carefully tested rather than audited. Treat it that way.</li>
+      </ul>
+      <p class="warn">If your review needs an attestation, an insurance certificate or a 24/7 detection team, buy one of the enterprise consoles instead. Saying that now is cheaper for both of us.</p>
+    </section>
+
+    <section>
+      <h2>What an evaluation looks like</h2>
+      <table>
+        <tr><th>Step</th><th>Time</th><th>What you get</th></tr>
+        <tr><td>1. Install and run the demo</td><td>15 minutes</td><td>A blocked request on your own machine, and a log that verifies.</td></tr>
+        <tr><td>2. Wrap one agent for a day</td><td>1 day</td><td>A host list it actually needed, and a policy draft you review line by line.</td></tr>
+        <tr><td>3. Put the gate in CI</td><td>1–2 days</td><td>A build that fails when the agent reaches a host outside the policy.</td></tr>
+        <tr><td>4. Hand the bundle to someone else</td><td>5 minutes</td><td>They run <code>python3 verify.py</code> with no install and no account.</td></tr>
+      </table>
+      <p style="margin-top:16px">
+        <a href="mailto:fymunotbready@gmail.com?subject=AgentWeir%20security%20review">Ask a question</a> ·
+        <a href="https://github.com/fymunotbready-ctrl/agentweir/blob/main/docs/SECURITY_QUESTIONNAIRE.md">Full questionnaire answers</a> ·
+        <a href="https://github.com/fymunotbready-ctrl/agentweir/blob/main/docs/threat-model.md">Threat model</a>
+      </p>
+    </section>
+
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>Source-available (FSL-1.1-MIT). Built and maintained in Nepal.</div>
+    <div><a href="mailto:fymunotbready@gmail.com">fymunotbready@gmail.com</a></div>
+  </div>
+</footer>
+
+</body>
+</html>
