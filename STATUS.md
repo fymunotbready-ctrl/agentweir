@@ -30,7 +30,7 @@ is waiting on anyone; the open items below need a human account or hardware.
   deploy files, `wrap`, evidence report and bundle, approvals and alerts, macOS
   and WSL2 honesty, GitHub Actions, review readiness, demo, and the five
   commercial gaps.
-- Launch assets: `site/index.html`, `install.sh`, release workflow, Homebrew
+- Launch assets: `index.html`, `pricing.html`, `trust.html`, `install.sh`, release workflow, Homebrew
   formula template, `docs/LAUNCH.md`, `docs/DEMO_SCRIPT.md`.
 
 ## Tests

@@ -14,7 +14,7 @@ Done and in `main`:
   runners (arm64 and Intel) pass the seatbelt check. The full macOS suite is
   informational and has one open Intel failure; it does not block the launch.
 - `install.sh`, the release workflow, the Homebrew formula template, and the
-  landing page at `site/index.html`.
+  landing page at `index.html` (repository root, which is what Pages serves).
 - The landing page is live at https://fymunotbready-ctrl.github.io/agentweir/.
 - This launch kit, `docs/DEMO_SCRIPT.md`, `FINAL_REPORT.md` and `STATUS.md`.
 - The v0.4.0 release is published at
@@ -29,8 +29,8 @@ Still needs the account owner:
 
 Nothing else on this page blocks a launch.
 
-Buyer-facing pages added 2026-12-12: `site/pricing.html` (free / Team / Enterprise,
-pilot by invoice), `site/trust.html` (data handling, access, supply chain, honest
+Buyer-facing pages added 2026-12-12: `pricing.html` (free / Team / Enterprise,
+pilot by invoice), `trust.html` (data handling, access, supply chain, honest
 gaps), and the sales assets `docs/ONE_PAGER.md`, `docs/SECURITY_QUESTIONNAIRE.md`,
 `docs/PILOT_AGREEMENT.md` and `docs/GO_TO_MARKET.md`. Docker images publish to
 GHCR from `.github/workflows/image.yml` on a tag or on `main`; check the first
@@ -69,16 +69,18 @@ The repository is public now.
    only, no music, no logo animation.
 4. A single static page at `https://fymunotbready-ctrl.github.io/agentweir/` with
    the same headline, the install one-liner, the demo and the limits:
-   `site/index.html`. GitHub Pages is free, needs no card, and is enabled once in
-   Settings → Pages → Deploy from branch → `main` → `/site`. Add the recording
+   `index.html` at the repository root. GitHub Pages is free and needs no card.
+   The live source is **root**, not `/site`: with `/site` selected the site served
+   the README instead, so the pages are published at the root next to `README.md`.
+   Settings → Pages → Deploy from branch → `main` → `/ (root)`. Add the recording
    to the page when it is uploaded.
 
    **Never point Pages at `/docs`.** That folder is the commercial plan:
    `BUSINESS.md` (comps, ARR targets, exit math), `PAID_TIER.md` (pricing),
    `COMPARISON.md` and `ZENITY_AND_GAPS.md` (competitor strategy), plus the
    internal status PDF. Publishing `/docs` would serve all of it from a public
-   URL with no undo. The landing page lives in `site/` for that reason; keep
-   business material out of `site/` too.
+   URL with no undo. The landing page lives at the root, in `index.html`,
+   `pricing.html` and `trust.html`; keep business material out of those files too.
 5. A release note that says what is not done yet.
 
 ## Free hosting that does not ask for a card

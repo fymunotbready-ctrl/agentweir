@@ -14,8 +14,8 @@ Do not build another feature until a stranger has paid for something.
 | Working binary, 4 platforms, verifiable log | done | – |
 | Release v0.4.0 and install one-liner | done | – |
 | Landing page | done | – |
-| **Pricing page** (`site/pricing.html`) | done 2026-12-12 | – |
-| **Trust page for reviewers** (`site/trust.html`) | done 2026-12-12 | – |
+| **Pricing page** (`pricing.html`) | done 2026-12-12 | – |
+| **Trust page for reviewers** (`trust.html`) | done 2026-12-12 | – |
 | **Security questionnaire answers** (`docs/SECURITY_QUESTIONNAIRE.md`) | done 2026-12-12 | – |
 | **One-page buyer summary** (`docs/ONE_PAGER.md`) | done 2026-12-12 | – |
 | **Pilot agreement template** (`docs/PILOT_AGREEMENT.md`) | done 2026-12-12 | lawyer/guardian reads it |
