@@ -649,6 +649,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: rgba(2
 /* ---------- prose ---------- */
 
 .prose { color: var(--muted-2); font-size: 16.5px; line-height: 1.75; }
+.prose > :first-child { margin-top: 0; }
 .prose h2 { font-size: clamp(28px, 3.4vw, 38px); color: var(--ink); margin: 52px 0 14px; }
 .prose h3 { font-size: 20px; color: var(--ink); margin: 32px 0 10px; }
 .prose p { margin: 0 0 16px; }
