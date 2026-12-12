@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agentweir — see and control what your AI agent can reach</title>
+<meta name="description" content="agentweir v0.4.0 is a local network sandbox for AI coding agents. It runs a command through a proxy, blocks any host not on your allowlist, and writes a hash-chained audit log you can verify offline. macOS arm64 build available.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://fymunotbready-ctrl.github.io/agentweir/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="agentweir">
+<meta property="og:title" content="agentweir — see and control what your AI agent can reach">
+<meta property="og:description" content="A local, default-deny network sandbox with a hash-chained audit log for AI coding agents. One binary. No account. Verify the evidence offline.">
+<meta property="og:url" content="https://fymunotbready-ctrl.github.io/agentweir/">
+<meta property="og:image" content="https://fymunotbready-ctrl.github.io/agentweir/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="agentweir: a terminal blocking a request to example.com and verifying a hash-chained log.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="agentweir — see and control what your AI agent can reach">
+<meta name="twitter:description" content="A local, default-deny network sandbox with a hash-chained audit log for AI coding agents.">
+<meta name="twitter:image" content="https://fymunotbready-ctrl.github.io/agentweir/assets/og.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M32 12 52 22v20L32 52 12 42V22z' fill='none' stroke='%234da2ff' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%235ad6ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="nav-wrap">
+  <nav class="nav glass" aria-label="Main">
+    <a class="brand" href="index.html">agent<span>weir</span></a>
+    <div class="nav-links">
+      <a href="#how">How it works</a>
+      <a href="docs.html">Docs</a>
+      <a href="security.html">Security</a>
+      <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
+    </div>
+    <a class="btn btn-primary btn-sm" href="pilot.html">Request a team pilot</a>
+  </nav>
+</div>
+
+<main id="main">
+
+  <section class="hero">
+    <div class="glow glow-a" aria-hidden="true"></div>
+    <div class="glow glow-b" aria-hidden="true"></div>
+    <div class="wrap">
+      <span class="pill"><span class="dot" aria-hidden="true"></span> v0.4.0 — macOS arm64 build available</span>
+      <h1>See and control what your <span class="grad">AI agent can reach.</span></h1>
+      <p class="lede">
+        agentweir runs an agent's command through a local proxy. It blocks every host that is not on your
+        allowlist, then writes a <strong>hash-chained audit log</strong> you can verify offline. One binary,
+        no account, no telemetry.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://github.com/fymunotbready-ctrl/agentweir/releases/latest" rel="noopener">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 12v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1"/></svg>
+          Download for macOS
+        </a>
+        <a class="btn" href="pilot.html">Request a team pilot</a>
+      </div>
+      <div class="hero-meta">
+        <span>Apple silicon (arm64)</span>
+        <span>Built-in sha256 and ed25519 self-tests</span>
+        <span>Early prototype — read the limits</span>
+      </div>
+
+      <div class="terminal-shell">
+        <div class="terminal">
+          <div class="term-bar">
+            <div class="term-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span class="term-title">~/agentweir — zsh</span>
+            <div class="term-actions">
+              <button class="chip" id="term-replay" type="button">Replay</button>
+            </div>
+          </div>
+          <div class="term-body" id="term-body" role="img" aria-label="A terminal session: agentweir init writes a policy, run blocks example.com:443 and 169.254.169.254:80, report counts six records, evidence writes report.html, checkpoint signs the log, and verify prints OK with chain valid and checkpoint matches.">
+            <div class="term-line t-note">$</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="chain">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">Tamper-evident</p>
+        <h2>Each record commits to the one before it.</h2>
+        <p>Every record carries a hash of the previous record. Change one, and the chain breaks. But a chain alone has a blind spot: someone with write access can cut off the newest records and the rest still verifies. A signed checkpoint closes it. Try both below.</p>
+      </div>
+
+      <div class="chain-panel glass reveal">
+        <div class="chain-controls">
+          <label class="switch">
+            <input type="checkbox" id="tamper">
+            <span class="track" aria-hidden="true"></span>
+            Tamper with a record
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="truncate">
+            <span class="track" aria-hidden="true"></span>
+            Delete the newest records
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="checkpoint">
+            <span class="track" aria-hidden="true"></span>
+            Signed checkpoint exists
+          </label>
+        </div>
+
+        <div class="chain-rail" id="chain-rail" role="list" aria-label="Six linked audit records"></div>
+
+        <div class="verdict" id="chain-verdict" aria-live="polite"></div>
+        <p style="color:var(--muted);font-size:12.5px;margin-top:12px">
+          This is the same check the CLI runs. The real messages come from <code style="font-family:var(--mono)">agentweir verify</code>.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-tight">
+    <div class="wrap">
+      <div class="grid grid-2">
+        <div class="card glass reveal">
+          <h3>Why 169.254.169.254 matters</h3>
+          <p>That address is the cloud metadata service. On AWS, GCP, Azure and others, anything running on the machine can ask it for instance details — and, depending on the setup, for temporary credentials tied to the instance role.</p>
+          <p style="margin-top:14px">An agent that fetches a URL you did not choose can reach it. A default-deny host list stops the request before it leaves the machine, and the log shows the attempt.</p>
+          <p style="margin-top:14px;color:var(--muted);font-size:13px">This blocks the plain HTTP request. It is not a sandbox and does not inspect HTTPS content.</p>
+        </div>
+        <div class="card glass reveal">
+          <h3>What the log holds</h3>
+          <p>Time, host and port, decision, policy rule, process, and the hash chain that links the records. The HTML report turns it into a page a reviewer can read without the tool.</p>
+          <p style="margin-top:14px">No account. No telemetry. Nothing is uploaded. The log is a file on your disk until you send it somewhere.</p>
+          <p style="margin-top:14px"><a href="security.html">How the log works and what it never collects →</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="evidence">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">Evidence</p>
+        <h2>Evidence a reviewer can open in a browser.</h2>
+        <p><code style="font-family:var(--mono);color:var(--ink)">agentweir evidence</code> writes one self-contained HTML file: which hosts were asked for, which were blocked, and the record counts. No server, no login.</p>
+      </div>
+
+      <div class="report glass reveal">
+        <div class="report-head">
+          <strong>Network report</strong>
+          <span>audit.jsonl · 6 records</span>
+        </div>
+        <table>
+          <caption class="visually-hidden" style="position:absolute;left:-9999px">Blocked hosts from the demo run</caption>
+          <thead>
+            <tr>
+              <th scope="col">Host:port</th>
+              <th scope="col" class="num">Allowed</th>
+              <th scope="col" class="num">Blocked</th>
+              <th scope="col">Decision</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>example.com:443</td>
+              <td class="num">0</td>
+              <td class="num">1</td>
+              <td><span class="badge badge-blocked">BLOCKED</span></td>
+            </tr>
+            <tr>
+              <td>169.254.169.254:80</td>
+              <td class="num">0</td>
+              <td class="num">1</td>
+              <td><span class="badge badge-blocked">BLOCKED</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="report-foot">Summary: 6 records · network blocked: 2 · generated locally by agentweir evidence</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">How it works</p>
+        <h2>Three steps, one binary.</h2>
+      </div>
+      <div class="steps">
+        <div class="step glass reveal">
+          <div class="num" aria-hidden="true"></div>
+          <div>
+            <h3>Write a policy</h3>
+            <p><code style="font-family:var(--mono)">agentweir init --preset claude-code policy.conf</code> writes a starting allowlist. The file says plainly to review it, because a host list is a starting point, not a guarantee.</p>
+          </div>
+        </div>
+        <div class="step glass reveal">
+          <div class="num" aria-hidden="true"></div>
+          <div>
+            <h3>Run the agent through it</h3>
+            <p><code style="font-family:var(--mono)">agentweir run --policy policy.conf --log audit.jsonl -- your-agent</code> starts the proxy, sets the proxy environment, and blocks any host or port the policy does not allow.</p>
+          </div>
+        </div>
+        <div class="step glass reveal">
+          <div class="num" aria-hidden="true"></div>
+          <div>
+            <h3>Get signed evidence</h3>
+            <p>Turn the log into an HTML report, sign a checkpoint with a key file, then verify the chain offline. <code style="font-family:var(--mono)">verify</code> prints whether the chain and the checkpoint agree.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="limits">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">Honest limits</p>
+        <h2>What this does not do.</h2>
+        <p>You should know this before you run it, and so should your security team. A tool that hides its limits is harder to trust, not easier.</p>
+      </div>
+      <div class="card glass reveal">
+        <h3>Proxy mode does not restrict programs that ignore the proxy</h3>
+        <p>By default <code style="font-family:var(--mono)">run</code> uses proxy environment variables. A program that ignores them — a static binary, a raw socket, some runtimes — connects without passing through the proxy, so it is not blocked.</p>
+        <p style="margin-top:14px">On Linux and macOS, <code style="font-family:var(--mono)">--confine</code> adds kernel-enforced network restriction. HTTPS content is not inspected. <code style="font-family:var(--mono)">deny_tool</code> is name filtering, not proof of intent. The audit log detects edits, deletions and reordering, but someone with full write access can rebuild or truncate the chain unless a signed checkpoint is held somewhere they cannot write.</p>
+        <p style="margin-top:14px">There is no independent security review and no SOC 2 or ISO certification. Do not rely on agentweir to protect anything valuable yet.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="install">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">Install</p>
+        <h2>Install, then run six commands.</h2>
+        <p>macOS arm64 today. Building from source needs a C++17 compiler and <code style="font-family:var(--mono)">make</code>; Linux x86_64 and arm64 also build and pass the test suite in CI.</p>
+      </div>
+
+      <div class="grid" style="gap:14px">
+        <div class="code reveal">
+          <div class="code-head"><span>1 — install with the checksum-checked script</span><button class="copy" type="button" data-copy="self">Copy</button></div>
+          <pre>curl -fsSL https://raw.githubusercontent.com/fymunotbready-ctrl/agentweir/main/install.sh | sh
+agentweir selftest</pre>
+        </div>
+        <div class="code reveal">
+          <div class="code-head"><span>2 — write a policy</span><button class="copy" type="button" data-copy="self">Copy</button></div>
+          <pre>./agentweir init --preset claude-code policy.conf
+# opens no editor; read the file, then remove hosts you do not need</pre>
+        </div>
+        <div class="code reveal">
+          <div class="code-head"><span>3 — run your agent through it</span><button class="copy" type="button" data-copy="self">Copy</button></div>
+          <pre>./agentweir run --policy policy.conf --log audit.jsonl -- your-agent-command</pre>
+        </div>
+        <div class="code reveal">
+          <div class="code-head"><span>4 — sign a checkpoint and verify</span><button class="copy" type="button" data-copy="self">Copy</button></div>
+          <pre>./agentweir checkpoint audit.jsonl --key key.txt
+./agentweir verify audit.jsonl --key key.txt</pre>
+        </div>
+      </div>
+
+      <p style="color:var(--muted);font-size:13px;margin:14px 0 18px">Prefer a tarball? The release page holds <code style="font-family:var(--mono)">agentweir-v0.4.0-macos-arm64.tar.gz</code> and <code style="font-family:var(--mono)">SHA256SUMS</code>. The script above checks the checksum for you and stops if it does not match.</p>
+
+      <div class="card glass reveal" style="margin-top:18px">
+        <h3>Troubleshooting</h3>
+        <p><strong style="color:var(--ink)">“the checkpoint is signed; pass --key FILE to verify it”</strong> — a checkpoint file sits next to the log. Add <code style="font-family:var(--mono)">--key key.txt</code> if you have the key, or delete <code style="font-family:var(--mono)">audit.jsonl.checkpoint</code> if you do not, then verify again.</p>
+        <p style="margin-top:12px"><strong style="color:var(--ink)">“no checkpoint next to this log”</strong> — this is a note, not a failure. Verify exits 0, but records cut from the end would not be detected. Run <code style="font-family:var(--mono)">checkpoint</code> and keep the signed file somewhere else.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="pricing">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">Pricing</p>
+        <h2>Free for developers.</h2>
+        <p>No seats to buy to try it. A team pilot is a short, paid engagement so you can see the evidence in your own pipeline before any annual decision.</p>
+      </div>
+      <div class="grid grid-2">
+        <div class="price-card glass reveal">
+          <h3 style="font-size:19px">Free</h3>
+          <div class="amount">$0</div>
+          <ul>
+            <li>The full binary for macOS arm64</li>
+            <li>Policy presets, proxy mode, <code style="font-family:var(--mono)">--confine</code> on Linux and macOS</li>
+            <li>Hash-chained log, HTML report, signed checkpoint</li>
+            <li>Source available on GitHub</li>
+          </ul>
+          <a class="btn" href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">Get it on GitHub</a>
+        </div>
+        <div class="price-card glass reveal">
+          <h3 style="font-size:19px">Team pilot</h3>
+          <div class="amount">Request access</div>
+          <ul>
+            <li>Two-week pilot on one repository or one CI job</li>
+            <li>We write the policy with you, then review the blocked-host evidence</li>
+            <li>An evidence pack your reviewer can open without the tool</li>
+            <li>Scope and price agreed in writing before work starts</li>
+          </ul>
+          <a class="btn btn-accent" href="pilot.html">Request a team pilot</a>
+        </div>
+      </div>
+      <p style="color:var(--muted);font-size:13px;margin-top:16px">No customers yet. No certification. The pilot is how we find out whether this is useful to you.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="index.html">agent<span>weir</span></a>
+        <p>A local, default-deny network sandbox with a hash-chained audit log for AI coding agents. Early prototype, v0.4.0.</p>
+      </div>
+      <div class="foot-cols">
+        <div class="foot-col">
+          <h4>Product</h4>
+          <a href="index.html#how">How it works</a>
+          <a href="index.html#install">Install</a>
+          <a href="index.html#pricing">Pricing</a>
+          <a href="pilot.html">Team pilot</a>
+        </div>
+        <div class="foot-col">
+          <h4>Read</h4>
+          <a href="docs.html">Docs</a>
+          <a href="security.html">Security</a>
+          <a href="blog/what-your-coding-agent-tried-to-reach.html">Blog</a>
+        </div>
+        <div class="foot-col">
+          <h4>Contact</h4>
+          <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
+          <a href="mailto:[EMAIL]">[EMAIL]</a>
+        </div>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 agentweir. Source-available, not free for commercial resale.</span>
+      <span>
+        <a href="privacy.html">Privacy</a> ·
+        <a href="terms.html">Terms</a> ·
+        Also from us: <a href="[MAIN STARTUP URL]">[MAIN STARTUP URL]</a>
+      </span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site.js" defer></script>
+</body>
+</html>

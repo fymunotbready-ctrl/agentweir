@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What your coding agent tried to reach — agentweir</title>
+<meta name="description" content="An AI coding agent opens network connections you did not ask for: documentation, registries, telemetry, and sometimes the cloud metadata address. Here is how to see them.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="article">
+<meta property="og:title" content="What your coding agent tried to reach">
+<meta property="og:description" content="An agent opens connections you did not ask for. A default-deny list and a verifiable log show you which ones.">
+<meta property="og:image" content="https://fymunotbready-ctrl.github.io/agentweir/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M32 12 52 22v20L32 52 12 42V22z' fill='none' stroke='%234da2ff' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%235ad6ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="nav-wrap">
+  <nav class="nav glass" aria-label="Main">
+    <a class="brand" href="../index.html">agent<span>weir</span></a>
+    <div class="nav-links">
+      <a href="../index.html#how">How it works</a>
+      <a href="../docs.html">Docs</a>
+      <a href="../security.html">Security</a>
+      <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
+    </div>
+    <a class="btn btn-primary btn-sm" href="../pilot.html">Request a team pilot</a>
+  </nav>
+</div>
+
+<main id="main">
+  <article>
+    <section class="page-head">
+      <div class="wrap-narrow">
+        <p class="eyebrow">Blog · 12 December 2026</p>
+        <h1>What your coding agent tried to reach.</h1>
+        <p>You approved a command. You did not approve the network connections it makes afterwards. Here is the gap, and the smallest useful way to close it.</p>
+      </div>
+    </section>
+
+    <section class="section-tight">
+      <div class="wrap-narrow prose">
+        <p>A coding agent is a program that runs other programs. It installs a package, fetches documentation, calls a model API, checks a changelog. Each of those is a network connection. Most are reasonable. Some are not, and you only find out later, if at all.</p>
+
+        <h2>The connection nobody watches</h2>
+        <p>Your terminal shows the commands. It does not show the hosts. A package install pulls from a registry you may not have chosen. A test suite calls a service. A tool wrapper phones home. None of that appears in the scrollback, and none of it appears in the diff you review.</p>
+        <p>The result is a review process that sees the code and is blind to the traffic.</p>
+
+        <h2>The address that should never be reachable</h2>
+        <p><code>169.254.169.254</code> is the link-local address that cloud providers use for instance metadata. On a normal machine it is nothing. Inside a cloud instance it can return information about the machine, and depending on the configuration, temporary credentials for the instance role.</p>
+        <p>A program running on that machine can ask. It does not need your password. A prompt injection that convinces an agent to fetch a URL is enough to make the request, and the response can leave the way it came in.</p>
+        <p>This is not a hypothetical design flaw in one agent. It is what happens when a program with network access is steered by text it did not write.</p>
+
+        <h2>Two things help, and neither is a sandbox</h2>
+        <p><strong>Default deny.</strong> Start from a list of hosts the work actually needs, and block the rest. The value is not the block itself. The value is the short list of denials you get to read afterwards.</p>
+        <p><strong>A log you can check.</strong> A list of hosts is not evidence if anyone can edit it. Records that commit to the previous record, and a signed checkpoint kept off the machine, turn the list into something a reviewer can test.</p>
+        <blockquote>Tamper-evident is not tamper-proof. If someone has write access to the log and the checkpoint, they can rebuild both. Keep the signed checkpoint somewhere else, or the guarantee is only a story.</blockquote>
+
+        <h2>What one run looks like</h2>
+        <p>We ran a command through a policy built from the <code>claude-code</code> preset. Two requests were blocked: <code>example.com:443</code> and <code>169.254.169.254:80</code>. The report showed six records and two network blocks. <code>verify</code> printed <code>OK: … chain valid</code>, then a note that without a checkpoint, records cut from the end would not be detected.</p>
+        <p>That note is the honest part. A chain alone answers "was this edited?" It does not answer "is this all of it?" Only the checkpoint does.</p>
+
+        <h2>What to do on Monday</h2>
+        <ol>
+          <li>Pick one repository where an agent runs commands.</li>
+          <li>Write an allowlist from a preset, then remove every host you cannot justify.</li>
+          <li>Run one task through it and read the blocked list. That list is your first real finding.</li>
+          <li>Sign a checkpoint, keep it off the machine, and verify the log a day later.</li>
+        </ol>
+        <p>If the blocked list is empty, your agent is either very constrained or not going through the proxy. Check which one before you relax.</p>
+
+        <hr>
+        <p><strong>Try it:</strong> <a href="../index.html#install">install agentweir</a> and read <a href="../security.html">what the log records</a>. If you want the evidence review done with you, <a href="../pilot.html">request a team pilot</a>.</p>
+        <p style="color:var(--muted);font-size:13.5px">agentweir v0.4.0 is an early prototype with no independent security review and no certification. Do not rely on it to protect anything valuable yet.</p>
+      </div>
+    </section>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="../index.html">agent<span>weir</span></a>
+        <p>A local, default-deny network sandbox with a hash-chained audit log for AI coding agents. Early prototype, v0.4.0.</p>
+      </div>
+      <div class="foot-cols">
+        <div class="foot-col">
+          <h4>Product</h4>
+          <a href="../index.html#how">How it works</a>
+          <a href="../index.html#install">Install</a>
+          <a href="../index.html#pricing">Pricing</a>
+          <a href="../pilot.html">Team pilot</a>
+        </div>
+        <div class="foot-col">
+          <h4>Read</h4>
+          <a href="../docs.html">Docs</a>
+          <a href="../security.html">Security</a>
+          <a href="what-your-coding-agent-tried-to-reach.html">Blog</a>
+        </div>
+        <div class="foot-col">
+          <h4>Contact</h4>
+          <a href="https://github.com/fymunotbready-ctrl/agentweir" rel="noopener">GitHub</a>
+          <a href="mailto:[EMAIL]">[EMAIL]</a>
+        </div>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 agentweir. Source-available, not free for commercial resale.</span>
+      <span><a href="../privacy.html">Privacy</a> · <a href="../terms.html">Terms</a> · Also from us: <a href="[MAIN STARTUP URL]">[MAIN STARTUP URL]</a></span>
+    </div>
+  </div>
+</footer>
+
+<script src="../assets/site.js" defer></script>
+</body>
+</html>
