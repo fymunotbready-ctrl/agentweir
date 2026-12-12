@@ -394,6 +394,7 @@ h2 {
 .card { border-radius: var(--r-md); padding: 28px; }
 .card h3 { font-size: 20px; letter-spacing: -0.02em; }
 .card p { color: var(--muted); margin-top: 9px; font-size: 15.5px; }
+.card code { font: 0.9em var(--mono); background: rgba(255, 255, 255, 0.07); padding: 1px 5px; border-radius: 6px; color: var(--muted-2); }
 
 .grid { display: grid; gap: 18px; }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

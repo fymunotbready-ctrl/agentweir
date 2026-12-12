@@ -201,6 +201,31 @@
     </div>
   </section>
 
+  <section class="section-tight" id="bypass">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">Enforcement</p>
+        <h2>A proxy stops polite programs. A kernel stops the rest.</h2>
+        <p>We ran the same test twice: a program that ignores proxy settings on purpose. Both runs are on this page.</p>
+      </div>
+      <div class="grid grid-2">
+        <div class="card glass reveal">
+          <h3>Proxy mode</h3>
+          <p><code>curl --noproxy "*" https://example.com</code> answered <strong style="color:var(--ink)">HTTP 200</strong>. The request left the machine, and the log shows nothing, because the traffic never reached the proxy.</p>
+        </div>
+        <div class="card glass reveal">
+          <h3>Kernel confinement</h3>
+          <p>With <code>--confine</code>, the same program got <strong style="color:var(--ink)">curl: (6) Could not resolve host</strong>. The kernel removed the route, so there is nothing to bypass. Allowed hosts still work through the relay.</p>
+        </div>
+      </div>
+      <p style="color:var(--muted);font-size:13.5px;margin-top:16px;max-width:72ch">
+        Linux only, and measured on 2026-12-12. macOS uses a seatbelt profile, which we have not tested on a Mac.
+        One gap remains: when the kernel blocks a call, the attempt is not written to the log yet.
+        <a href="https://github.com/fymunotbready-ctrl/agentweir/blob/main/docs/ENFORCEMENT.md" rel="noopener">Read the test and the gap →</a>
+      </p>
+    </div>
+  </section>
+
   <section class="section" id="how">
     <div class="wrap">
       <div class="section-head reveal">
