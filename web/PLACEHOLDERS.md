@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | `[EMAIL]` | footer on every page, `pilot.html`, `privacy.html` | Filled with `rickbusiness52@gmail.com`. |
 | `[SECURITY EMAIL]` | `security.html` | Filled with `rickbusiness52@gmail.com`. A separate alias is still better. |
-| `[FORM ENDPOINT]` | `pilot.html`, form `action` | **Still open.** A form service URL that accepts `POST` JSON. Until it is set, the page shows a preview note and sends nothing. |
+| `[FORM ENDPOINT]` | `pilot.html`, form `action` | **Done.** The form posts JSON to Web3Forms (`https://api.web3forms.com/submit`) with the access key in a hidden field, and Web3Forms sends the mail to `rickbusiness52@gmail.com`. The free plan covers 250 requests a month. If the key is empty, the page shows a preview note and sends nothing. |
 | `[MAIN STARTUP URL]` | footer, one link | Removed, because there is no other product to link to. |
 
 ## Claims to check before you publish

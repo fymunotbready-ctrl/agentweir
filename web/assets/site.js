@@ -327,7 +327,8 @@
     var success = document.getElementById("pilot-success");
     var status = document.getElementById("form-status");
     var endpoint = form.getAttribute("action") || "";
-    var unset = /FORM\s*ENDPOINT/i.test(endpoint);
+    var keyInput = form.querySelector('[name="access_key"]');
+    var unset = /FORM\s*ENDPOINT/i.test(endpoint) || !keyInput || !keyInput.value.trim();
 
     var rules = {
       name: function (v) { return v.trim().length >= 2; },
@@ -396,10 +397,19 @@
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(Object.fromEntries(new FormData(form).entries()))
       }).then(function (res) {
-        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json().then(
+          function (body) { return { ok: res.ok, body: body }; },
+          function () { return { ok: res.ok, body: null }; }
+        );
+      }).then(function (r) {
+        // The form service answers 200 even when it rejects the request.
+        if (!r.ok || !r.body || r.body.success !== true) {
+          throw new Error((r.body && r.body.message) || "the form service refused the request");
+        }
         form.hidden = true;
         if (success) { success.hidden = false; success.focus(); }
-      }).catch(function () {
+      }).catch(function (err) {
+        if (window.console && console.warn) console.warn("pilot form:", err && err.message);
         if (status) status.textContent = "The form could not send. Email rickbusiness52@gmail.com instead.";
         if (btn) { btn.disabled = false; btn.textContent = "Request a team pilot"; }
       });

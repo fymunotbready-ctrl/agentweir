@@ -44,7 +44,10 @@
     <div class="wrap">
       <div class="grid" style="grid-template-columns:minmax(0,1.15fr) minmax(0,0.85fr);align-items:start">
         <div class="card glass" style="padding:30px">
-          <form class="form" id="pilot-form" action="[FORM ENDPOINT]" method="post" novalidate>
+          <form class="form" id="pilot-form" action="https://api.web3forms.com/submit" method="post" novalidate>
+            <input type="hidden" name="access_key" value="40900b4d-cbf6-42ef-8ef4-47dcc9d17cf8">
+            <input type="hidden" name="subject" value="agentweir demo request">
+            <input type="hidden" name="from_name" value="agentweir site">
             <div class="form-row">
               <div class="field">
                 <label for="name">Name <span class="req" aria-hidden="true">*</span></label>
@@ -85,7 +88,7 @@
               <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
             </div>
 
-            <p class="form-note">We use your details to reply about the pilot. No newsletter, no tracking pixels. See <a href="privacy.html">Privacy</a>.</p>
+            <p class="form-note">Your details go to a form service and then to our inbox, so that we can reply. No newsletter, no tracking pixels. See <a href="privacy.html">Privacy</a>.</p>
             <div>
               <button class="btn btn-accent" type="submit" style="width:100%">Request a team pilot</button>
               <p class="form-note" id="form-status" role="status" style="margin-top:10px"></p>
