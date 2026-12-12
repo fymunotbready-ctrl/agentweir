@@ -7,6 +7,9 @@ dist/
 !examples/gate/*.jsonl
 # The timeline fixture is checked in so the golden document can be reproduced.
 !examples/timeline/*.jsonl
+# The published sample evidence pack is checked in on purpose.
+!samples/evidence-pack/*.jsonl
 # Advisory lock files created next to a log by `verify`/`gate`.
 *.jsonl.lock
 __pycache__/
+/freebuff-sites-build/
